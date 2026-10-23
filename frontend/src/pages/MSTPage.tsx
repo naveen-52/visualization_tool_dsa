@@ -9,7 +9,8 @@ import {
   Loader2,
   ZoomIn,
   ZoomOut,
-  Maximize2
+  Maximize2,
+  AlertTriangle
 } from 'lucide-react';
 import { apiRunMST } from '../api/client';
 import { MSTRunResponse, MSTStep } from '../types';
@@ -270,6 +271,24 @@ export const MSTPage: React.FC = () => {
         <div className="lg:col-span-7 space-y-6">
           {result && activeStep ? (
             <div className="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-5 shadow-xl">
+              {/* Disconnected Graph Notice */}
+              {((result.final_edges?.length ?? 0) < numVertices - 1) && numVertices > 1 && (
+                <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-300 text-xs leading-relaxed">
+                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div>
+                    <strong className="font-semibold text-amber-200">Disconnected Graph (Minimum Spanning Forest):</strong>
+                    <p className="mt-0.5 text-amber-300/90">
+                      The graph is not fully connected. The result is a Minimum Spanning Forest ({result.final_edges?.length || 0} edges for {numVertices} vertices).
+                      {Array.from({ length: numVertices }).map((_, i) => i).filter(i => matrix[i]?.every(w => w === 0)).length > 0 && (
+                        <span className="block mt-0.5 text-amber-200 font-medium">
+                          Vertex {Array.from({ length: numVertices }).map((_, i) => i).filter(i => matrix[i]?.every(w => w === 0)).join(', ')} has degree 0 in the weight matrix and remains isolated.
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {/* Stepper Header Metrics */}
               <div className="flex items-center justify-between p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
                 <div>

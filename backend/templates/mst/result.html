@@ -14,10 +14,10 @@
 
 <style>
 .page-header {
-    margin-bottom: 28px;
+    margin-bottom: 24px;
 }
 .page-title {
-    font-size: 30px;
+    font-size: 28px;
     font-weight: 800;
     color: var(--text-primary);
 }
@@ -32,9 +32,16 @@
     border: 1px solid var(--border-color);
     border-radius: 18px;
     box-shadow: var(--shadow-md);
-    padding: 32px;
-    margin-bottom: 28px;
+    padding: 24px;
+    margin-bottom: 24px;
     color: var(--text-primary);
+}
+
+@media (max-width: 640px) {
+    .card-modern {
+        padding: 16px;
+        border-radius: 14px;
+    }
 }
 
 /* RESULT BOX */
@@ -42,19 +49,21 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 22px 26px;
+    padding: 18px 22px;
     border-radius: 14px;
     background: var(--result-bg);
     border: 1px solid var(--result-border);
-    margin-bottom: 22px;
+    margin-bottom: 20px;
 }
 .result-highlight span {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
     color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
 }
 .result-highlight strong {
-    font-size: 34px;
+    font-size: 30px;
     font-weight: 800;
     color: var(--primary-color);
 }
@@ -62,72 +71,240 @@
 /* ALERT */
 .alert-modern {
     display: flex;
-    align-items: center;
-    gap: 10px;
-    background: rgba(16, 185, 129, 0.12);
-    color: var(--text-primary);
-    border: 1px solid var(--border-color);
+    align-items: flex-start;
+    gap: 12px;
     border-radius: 12px;
     padding: 14px 16px;
-    font-size: 14px;
-    margin-bottom: 24px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    margin-bottom: 20px;
+}
+.alert-success {
+    background: rgba(16, 185, 129, 0.12);
+    color: #10b981;
+    border: 1px solid rgba(16, 185, 129, 0.3);
+}
+.alert-warning {
+    background: rgba(245, 158, 11, 0.12);
+    color: #f59e0b;
+    border: 1px solid rgba(245, 158, 11, 0.35);
 }
 
-.graph-wrapper {
-    text-align: center;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding: 8px 0;
+/* VISUALIZER HEADER */
+.vis-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
 }
-.graph-wrapper img {
-    max-width: 100%;
-    max-height: 520px;
-    height: auto;
-    object-fit: contain;
-    border-radius: 14px;
+
+.segmented-control {
+    display: inline-flex;
+    background: var(--content-bg);
     border: 1px solid var(--border-color);
-    box-shadow: var(--shadow-md);
+    border-radius: 10px;
+    padding: 3px;
+    gap: 4px;
+}
+.segment-btn {
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    border-radius: 7px;
+    border: none;
+    cursor: pointer;
+    background: transparent;
+    color: var(--text-secondary);
+    transition: all 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.segment-btn.active {
+    background: #4f46e5;
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(79, 70, 229, 0.35);
 }
 
-/* 🔥 FLOW ANIMATION */
-#flow-overlay {
-    position: absolute;
-    top: 0;
-    left: 0;
+/* STEP INFO METRIC STRIP */
+.step-metrics-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: rgba(16, 185, 129, 0.08);
+    border: 1px solid rgba(16, 185, 129, 0.2);
+    margin-bottom: 16px;
+}
+.step-metric-item {
+    display: flex;
+    flex-direction: column;
+}
+.step-metric-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--text-secondary);
+}
+.step-metric-val {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+/* GRAPH CANVAS CONTAINER */
+.graph-canvas-wrapper {
+    position: relative;
+    width: 100%;
+    min-height: 320px;
+    max-height: 540px;
+    aspect-ratio: 1 / 1;
+    max-width: 540px;
+    margin: 0 auto;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #0f172a;
+    border-radius: 16px;
+    border: 1px solid var(--border-color);
+    padding: 12px;
+    box-shadow: inset 0 2px 8px rgba(0,0,0,0.4);
+    overflow: hidden;
+}
+
+body.light-mode-preview .graph-canvas-wrapper {
+    background: #f8fafc;
+}
+
+.mst-svg {
     width: 100%;
     height: 100%;
+    display: block;
+    user-select: none;
+}
 
-    background: repeating-linear-gradient(
-        45deg,
-        rgba(0,255,0,0.2),
-        rgba(0,255,0,0.2) 10px,
-        rgba(0,255,0,0.05) 10px,
-        rgba(0,255,0,0.05) 20px
-    );
+/* SVG STYLES */
+.edge-line {
+    transition: stroke 0.25s ease, stroke-width 0.25s ease, opacity 0.25s ease;
+}
+.edge-non-mst {
+    stroke: #64748b;
+    stroke-width: 2;
+    stroke-opacity: 0.65;
+}
+body.light-mode-preview .edge-non-mst {
+    stroke: #94a3b8;
+    stroke-opacity: 0.8;
+}
+.edge-mst {
+    stroke: #10b981;
+    stroke-width: 4.5;
+    stroke-linecap: round;
+    stroke-opacity: 1;
+    filter: drop-shadow(0 0 4px rgba(16, 185, 129, 0.5));
+}
+.edge-recent {
+    animation: pulseEdge 1.2s ease-in-out infinite alternate;
+}
+@keyframes pulseEdge {
+    from { stroke-width: 4.5; }
+    to { stroke-width: 6.5; }
+}
 
+.badge-rect {
+    transition: fill 0.2s ease, stroke 0.2s ease;
+}
+.badge-text {
+    font-family: 'Inter', sans-serif;
+    font-size: 11.5px;
+    font-weight: 800;
     pointer-events: none;
-    opacity: 0;
 }
 
-.flow-active {
-    animation: flowMove 1s linear infinite;
-    opacity: 1;
+.node-circle {
+    transition: fill 0.2s ease, stroke 0.2s ease, r 0.2s ease;
+    cursor: default;
+}
+.node-label {
+    font-family: 'Inter', sans-serif;
+    font-size: 13px;
+    font-weight: 800;
+    pointer-events: none;
 }
 
-@keyframes flowMove {
-    from {
-        background-position: 0 0;
-    }
-    to {
-        background-position: 40px 40px;
-    }
+/* CONTROLS BAR */
+.controls-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 18px;
+    padding: 12px;
+    background: var(--content-bg);
+    border-radius: 12px;
+    border: 1px solid var(--border-color);
+}
+.controls-buttons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.scrubber-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1 1 200px;
+    justify-content: flex-end;
+}
+.step-slider {
+    flex: 1;
+    max-width: 160px;
+    accent-color: #10b981;
+    cursor: pointer;
+}
+
+/* GRAPH LEGEND */
+.graph-legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 14px 20px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px dashed var(--border-color);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+}
+.legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+.legend-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+}
+.legend-line {
+    width: 20px;
+    height: 3.5px;
+    border-radius: 2px;
 }
 
 /* TABLE */
 .table-container {
     overflow-x: auto;
-    border-radius: 14px;
+    border-radius: 12px;
     border: 1px solid var(--border-color);
+    -webkit-overflow-scrolling: touch;
 }
 .data-table {
     width: 100%;
@@ -136,20 +313,55 @@
 .data-table th {
     background: var(--content-bg);
     text-align: left;
-    padding: 12px 16px;
-    font-size: 13px;
+    padding: 10px 14px;
+    font-size: 12px;
     font-weight: 700;
     color: var(--text-primary);
     border-bottom: 1px solid var(--border-color);
 }
 .data-table td {
-    padding: 12px 16px;
-    font-size: 14px;
+    padding: 10px 14px;
+    font-size: 13px;
     border-top: 1px solid var(--border-color);
     color: var(--text-primary);
 }
-.data-table tr:hover {
-    background: rgba(37, 99, 235, 0.04);
+.data-table tr.active-mst-edge {
+    background: rgba(16, 185, 129, 0.12);
+}
+
+/* BUTTONS */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 16px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    border: none;
+    transition: all 0.15s ease;
+}
+.btn-primary {
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(16, 185, 129, 0.3);
+}
+.btn-primary:hover {
+    filter: brightness(1.1);
+}
+.btn-secondary {
+    background: var(--card-bg);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+}
+.btn-secondary:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.08);
+}
+.btn-secondary:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
 }
 
 /* ACTIONS */
@@ -158,25 +370,6 @@
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 12px;
-}
-.btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 18px;
-    border-radius: 10px;
-    font-size: 14px;
-    font-weight: 600;
-    text-decoration: none;
-}
-.btn-primary {
-    background: linear-gradient(135deg,#6366f1,#4f46e5);
-    color: #ffffff;
-}
-.btn-secondary {
-    background: var(--card-bg);
-    color: var(--text-primary);
-    border: 1px solid var(--border-color);
 }
 </style>
 
@@ -192,82 +385,182 @@
 
     <div class="result-highlight">
         <span>Total Minimum Weight</span>
-        <strong>{{ total_weight }}</strong>
+        <strong id="metric-total-weight">{{ total_weight }}</strong>
     </div>
 
     {% if is_connected %}
-    <div class="alert-modern">
-        <i class="fas fa-check-circle"></i>
-        <span>
-            MST edges are highlighted in green. All vertices are connected with minimum total cost.
-        </span>
+    <div class="alert-modern alert-success">
+        <i class="fas fa-check-circle" style="font-size: 16px; margin-top: 2px;"></i>
+        <div>
+            <strong>Optimal Spanning Tree:</strong> All {{ num_vertices }} vertices are fully connected with minimum total weight. No cycles are formed.
+        </div>
     </div>
     {% else %}
-    <div class="alert-modern" style="background: rgba(239, 68, 68, 0.12); border-color: rgba(239, 68, 68, 0.4); color: #dc2626;">
-        <i class="fas fa-exclamation-triangle"></i>
-        <span>
-            <strong>Notice: Disconnected Graph</strong> — The graph is not fully connected. The result is a Minimum Spanning Forest ({{ mst_edges|length }} edges found for {{ num_vertices }} vertices), not a single spanning tree.
-        </span>
+    <div class="alert-modern alert-warning">
+        <i class="fas fa-exclamation-triangle" style="font-size: 16px; margin-top: 2px;"></i>
+        <div>
+            <strong>Notice: Disconnected Graph (Minimum Spanning Forest)</strong><br>
+            The input graph contains independent components and cannot form a single spanning tree.
+            {% if isolated_nodes %}
+                <strong>Vertex {{ isolated_nodes|join(', ') }}</strong> has degree 0 in the input matrix (no incident edges) and remains an isolated component.
+            {% endif %}
+            The algorithm successfully computed an optimal Minimum Spanning Forest ({{ mst_edges|length }} edges, weight: {{ total_weight }}).
+        </div>
     </div>
     {% endif %}
 
-    <!-- STATIC GRAPH -->
-    <div class="graph-wrapper">
-        {% if graph_image %}
-            <img src="data:image/png;base64,{{ graph_image }}" alt="MST Visualization">
-        {% else %}
-            <p>Graph not available</p>
+    <!-- VISUALIZATION HEADER & VIEW SWITCHER -->
+    <div class="vis-header">
+        <div class="segmented-control">
+            <button id="btn-view-stepper" class="segment-btn active" onclick="setViewMode('stepper')">
+                <i class="fas fa-play-circle"></i> Step Animation
+            </button>
+            <button id="btn-view-final" class="segment-btn" onclick="setViewMode('final')">
+                <i class="fas fa-check-double"></i> Final MST
+            </button>
+        </div>
+
+        <div class="segmented-control">
+            <button id="btn-renderer-svg" class="segment-btn active" onclick="setRenderer('svg')">
+                <i class="fas fa-vector-square"></i> Vector SVG
+            </button>
+            <button id="btn-renderer-img" class="segment-btn" onclick="setRenderer('img')">
+                <i class="fas fa-image"></i> PNG
+            </button>
+        </div>
+    </div>
+
+    <!-- STEP INFO METRIC STRIP -->
+    <div class="step-metrics-strip" id="step-metrics-strip">
+        <div class="step-metric-item">
+            <span class="step-metric-label">Progress</span>
+            <span class="step-metric-val" id="disp-step-counter">Step 1 of {{ steps|length }}</span>
+        </div>
+        <div class="step-metric-item">
+            <span class="step-metric-label">Current Focus</span>
+            <span class="step-metric-val" id="disp-focus-node" style="color: #ef4444;">Node 0</span>
+        </div>
+        <div class="step-metric-item">
+            <span class="step-metric-label">Edge Added</span>
+            <span class="step-metric-val" id="disp-added-edge" style="color: #10b981; font-family: monospace;">Initial Seed</span>
+        </div>
+        <div class="step-metric-item">
+            <span class="step-metric-label">Cost So Far</span>
+            <span class="step-metric-val" id="disp-cost-sofar" style="color: #10b981;">0</span>
+        </div>
+    </div>
+
+    <!-- MAIN GRAPH DISPLAY CANVAS (SVG + PNG) -->
+    <div class="graph-canvas-wrapper" id="graph-canvas-wrapper">
+        <!-- Responsive Interactive Vector SVG -->
+        <svg id="mst-svg" viewBox="0 0 600 600" class="mst-svg">
+            <defs>
+                <filter id="glow-edge" x="-20%" y="-20%" width="140%" height="140%">
+                    <feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="#10b981" flood-opacity="0.6"/>
+                </filter>
+                <filter id="glow-node" x="-30%" y="-30%" width="160%" height="160%">
+                    <feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#ef4444" flood-opacity="0.8"/>
+                </filter>
+            </defs>
+            <g id="svg-edges-layer"></g>
+            <g id="svg-edge-labels-layer"></g>
+            <g id="svg-nodes-layer"></g>
+        </svg>
+
+        <!-- Fallback / Toggleable High-DPI PNG -->
+        <img id="main-graph-img"
+             src="data:image/png;base64,{{ step_images[0] if step_images else graph_image }}"
+             alt="MST Visualization"
+             style="display: none; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px;">
+    </div>
+
+    <!-- GRAPH LEGEND -->
+    <div class="graph-legend">
+        <div class="legend-item">
+            <span class="legend-line" style="background: #10b981;"></span>
+            <span>MST Edge</span>
+        </div>
+        <div class="legend-item">
+            <span class="legend-line" style="background: #64748b;"></span>
+            <span>Original Edge</span>
+        </div>
+        <div class="legend-item">
+            <span class="legend-swatch" style="background: #ef4444; border: 1.5px solid #991b1b;"></span>
+            <span>Active Focus</span>
+        </div>
+        <div class="legend-item">
+            <span class="legend-swatch" style="background: #bbf7d0; border: 1.5px solid #16a34a;"></span>
+            <span>Tree Vertex</span>
+        </div>
+        <div class="legend-item">
+            <span class="legend-swatch" style="background: #93c5fd; border: 1.5px solid #1e3a8a;"></span>
+            <span>Unvisited</span>
+        </div>
+        {% if isolated_nodes %}
+        <div class="legend-item">
+            <span class="legend-swatch" style="background: #f1f5f9; border: 1.5px dashed #64748b;"></span>
+            <span>Isolated (Deg 0)</span>
+        </div>
         {% endif %}
     </div>
 
-    <!-- ANIMATION -->
-    <hr style="margin:30px 0;">
+    <!-- ANIMATION CONTROLS BAR -->
+    <div class="controls-bar" id="animation-controls">
+        <div class="controls-buttons">
+            <button class="btn btn-secondary" onclick="resetStep()" title="Rewind to Step 1" id="btn-reset">
+                <i class="fas fa-undo"></i> Reset
+            </button>
+            <button class="btn btn-secondary" onclick="prevStep()" id="btn-prev" title="Previous Step">
+                <i class="fas fa-chevron-left"></i> Prev
+            </button>
+            <button id="btn-play-pause" class="btn btn-primary" onclick="togglePlay()" style="min-width: 95px;">
+                <i id="play-icon" class="fas fa-play"></i> <span id="play-text">Play</span>
+            </button>
+            <button class="btn btn-secondary" onclick="nextStep()" id="btn-next" title="Next Step">
+                Next <i class="fas fa-chevron-right"></i>
+            </button>
+        </div>
 
-    <h3 style="text-align:center;">MST Animation</h3>
-
-    <div style="display:flex; justify-content:center; margin-top:20px; max-width:100%;">
-    <div style="position:relative; display:inline-block; max-width:100%;">
-        <img id="animation-frame" width="500" style="max-width: 100%; height: auto; display: block;">
-        <div id="flow-overlay"></div>
+        <div class="scrubber-group">
+            <select id="playback-speed" class="segment-btn" style="background: var(--card-bg); border: 1px solid var(--border-color);" onchange="setSpeed(this.value)">
+                <option value="2000">0.5x</option>
+                <option value="1200" selected>1.0x</option>
+                <option value="600">2.0x</option>
+            </select>
+            <input type="range" id="step-slider" class="step-slider" min="1" max="{{ steps|length }}" value="1" oninput="seekStep(parseInt(this.value))">
+        </div>
     </div>
+
 </div>
 
-    <div style="text-align:center; margin-top:15px;">
-        <button class="btn btn-secondary" onclick="prevStep()"><i class="fas fa-chevron-left"></i> Previous</button>
-        <button class="btn btn-primary" onclick="playAnimation()"><i class="fas fa-play"></i> Play</button>
-        <button class="btn btn-secondary" onclick="nextStep()">Next <i class="fas fa-chevron-right"></i></button>
-    </div>
-
-</div>
-
-<!-- EDGE TABLE CARD -->
+<!-- EDGE TABLE & SUMMARY CARD -->
 <div class="card-modern">
-
-    <h3 style="margin-bottom: 6px; font-size: 20px; font-weight: 700;">
+    <h3 style="margin-bottom: 6px; font-size: 18px; font-weight: 700;">
         Optimal Minimum-Cost Connections
     </h3>
-    <p style="color: var(--text-secondary); font-size: 14px; margin-bottom: 20px; line-height: 1.6;">
-        The selected edges represent the minimum-cost connections required to construct an optimal spanning tree while avoiding cycle formation.
+    <p style="color: var(--text-secondary); font-size: 13.5px; margin-bottom: 20px; line-height: 1.6;">
+        Selected edges construct an optimal tree without forming cycles.
     </p>
 
-    <!-- TABLE AND SUMMARY SIDE-BY-SIDE CONTAINER -->
-    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start;">
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start;">
         <!-- COMPACT MST TABLE (LEFT) -->
-        <div class="table-container" style="flex: 1 1 320px; max-width: 480px; margin: 0;">
+        <div class="table-container" style="flex: 1 1 300px; max-width: 480px; margin: 0;">
             <table class="data-table">
                 <thead>
                     <tr>
-                        <th>From</th>
-                        <th>To</th>
+                        <th>Edge</th>
+                        <th>Endpoints</th>
                         <th>Weight</th>
+                        <th>Status</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody id="mst-table-body">
                     {% for edge in mst_edges %}
-                    <tr>
-                        <td>{{ edge[0] }}{% if edge[0] < 26 %} <span style="color: var(--text-secondary); font-size: 11px;">({{ chr(65 + edge[0]) }})</span>{% endif %}</td>
-                        <td>{{ edge[1] }}{% if edge[1] < 26 %} <span style="color: var(--text-secondary); font-size: 11px;">({{ chr(65 + edge[1]) }})</span>{% endif %}</td>
-                        <td>{{ edge[2] }}</td>
+                    <tr id="row-edge-{{ edge[0] }}-{{ edge[1] }}">
+                        <td style="font-family: monospace; font-weight: 700;">({{ edge[0] }}, {{ edge[1] }})</td>
+                        <td>{{ chr(65 + edge[0]) }} → {{ chr(65 + edge[1]) }}</td>
+                        <td><strong>{{ edge[2] }}</strong></td>
+                        <td><span class="edge-status-badge" style="color: #10b981; font-weight: 700; font-size: 11px;">In MST</span></td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -275,93 +568,432 @@
         </div>
 
         <!-- RESULT SUMMARY GRID (RIGHT) -->
-        <div style="flex: 1 1 300px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px;">
-            <div style="background: var(--content-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: 14px 16px;">
-                <span style="font-size: 12px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 4px;">Total MST Weight</span>
-                <strong style="font-size: 18px; font-weight: 700; color: var(--primary-color);">{{ total_weight }}</strong>
+        <div style="flex: 1 1 280px; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px;">
+            <div style="background: var(--content-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: 12px 14px;">
+                <span style="font-size: 11px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase;">Total Weight</span>
+                <strong style="font-size: 20px; font-weight: 800; color: var(--primary-color); display: block; margin-top: 2px;">{{ total_weight }}</strong>
             </div>
-            <div style="background: var(--content-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: 14px 16px;">
-                <span style="font-size: 12px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 4px;">Algorithm Used</span>
-                <strong style="font-size: 16px; font-weight: 700; color: var(--text-primary);">{{ algorithm|capitalize }}'s Algorithm</strong>
+            <div style="background: var(--content-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: 12px 14px;">
+                <span style="font-size: 11px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase;">Algorithm</span>
+                <strong style="font-size: 14px; font-weight: 700; color: var(--text-primary); display: block; margin-top: 4px;">{{ algorithm|capitalize }}'s</strong>
             </div>
-            <div style="background: var(--content-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: 14px 16px;">
-                <span style="font-size: 12px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 4px;">Selected Edges</span>
-                <strong style="font-size: 18px; font-weight: 700; color: var(--text-primary);">{{ mst_edges|length }}</strong>
+            <div style="background: var(--content-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: 12px 14px;">
+                <span style="font-size: 11px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase;">Selected Edges</span>
+                <strong style="font-size: 20px; font-weight: 800; color: var(--text-primary); display: block; margin-top: 2px;">{{ mst_edges|length }}</strong>
             </div>
-            <div style="background: var(--content-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: 14px 16px;">
-                <span style="font-size: 12px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 4px;">Cycle Formation</span>
-                <strong style="font-size: 15px; font-weight: 700; color: #10b981;">No Cycles Detected</strong>
+            <div style="background: var(--content-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: 12px 14px;">
+                <span style="font-size: 11px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase;">Graph Type</span>
+                <strong style="font-size: 13px; font-weight: 700; color: {% if is_connected %}#10b981{% else %}#f59e0b{% endif %}; display: block; margin-top: 4px;">
+                    {% if is_connected %}Connected Tree{% else %}Spanning Forest{% endif %}
+                </strong>
             </div>
         </div>
     </div>
-
 </div>
 
 <!-- ACTION CARD -->
 <div class="card-modern">
     <div class="action-buttons">
-
         <a href="/mst" class="btn btn-primary">
-            <i class="fas fa-plus"></i>
-            Try Another Graph
+            <i class="fas fa-plus"></i> Try Another Graph
         </a>
-
         <a href="/dashboard" class="btn btn-secondary">
-            <i class="fas fa-home"></i>
-            Back to Dashboard
+            <i class="fas fa-home"></i> Back to Dashboard
         </a>
-
     </div>
 </div>
 
-<!-- JAVASCRIPT -->
+<!-- CLIENT JAVASCRIPT CONTROLLER -->
 <script>
-let steps = JSON.parse('{{ step_images | tojson | safe if step_images else "[]" }}');
-let index = 0;
-let interval = null;
+// Data payloads from Flask backend
+const steps = JSON.parse('{{ steps | tojson | safe }}');
+const stepImages = JSON.parse('{{ step_images | tojson | safe if step_images else "[]" }}');
+const posData = JSON.parse('{{ pos_data | tojson | safe }}');
+const allEdges = JSON.parse('{{ all_edges | tojson | safe }}');
+const labelPositions = JSON.parse('{{ label_positions | tojson | safe }}');
+const isolatedNodes = new Set(JSON.parse('{{ isolated_nodes | tojson | safe }}'));
+const numVertices = Number('{{ num_vertices }}');
+const totalWeight = Number('{{ total_weight }}');
 
-function showStep() {
-    if (steps.length > 0) {
-        document.getElementById("animation-frame").src =
-            "data:image/png;base64," + steps[index];
+let currentStepIdx = 0;
+let isPlaying = false;
+let playInterval = null;
+let playSpeed = 1200;
+let viewMode = 'stepper'; // 'stepper' or 'final'
+let renderer = 'svg';     // 'svg' or 'img'
+
+// Map normalized layout coordinates [-0.85, 0.85] to SVG canvas [60, 540]
+const SVG_CENTER = 300;
+const SVG_SCALE = 240;
+const NODE_RADIUS = numVertices <= 6 ? 24 : (numVertices <= 12 ? 21 : 18);
+
+function getSvgCoords(nodeId) {
+    const raw = posData[nodeId.toString()] || [0, 0];
+    return {
+        x: SVG_CENTER + raw[0] * SVG_SCALE,
+        y: SVG_CENTER - raw[1] * SVG_SCALE // Invert y for SVG standard coordinate system
+    };
+}
+
+function getLabelSvgCoords(u, v) {
+    const key1 = `${Math.min(u, v)}--${Math.max(u, v)}`;
+    const raw = labelPositions[key1];
+    if (raw) {
+        return {
+            x: SVG_CENTER + raw[0] * SVG_SCALE,
+            y: SVG_CENTER - raw[1] * SVG_SCALE
+        };
+    }
+    const p1 = getSvgCoords(u);
+    const p2 = getSvgCoords(v);
+    return {
+        x: (p1.x + p2.x) / 2,
+        y: (p1.y + p2.y) / 2
+    };
+}
+
+// Render the interactive SVG graph for a given step
+function renderSvgStep(stepIdx) {
+    const step = (viewMode === 'final' && steps.length > 0)
+        ? steps[steps.length - 1]
+        : (steps[stepIdx] || { current: -1, edges: [], added_edge: null, cost_so_far: 0 });
+
+    const activeMstPairs = new Set();
+    const treeNodes = new Set();
+    step.edges.forEach(([u, v]) => {
+        activeMstPairs.add(`${Math.min(u, v)}--${Math.max(u, v)}`);
+        treeNodes.add(u);
+        treeNodes.add(v);
+    });
+
+    const currentNode = (viewMode === 'final') ? -1 : step.current;
+    const addedPair = step.added_edge ? `${Math.min(step.added_edge[0], step.added_edge[1])}--${Math.max(step.added_edge[0], step.added_edge[1])}` : null;
+
+    // 1. Render Edges (from vertex boundary to vertex boundary)
+    const edgesLayer = document.getElementById('svg-edges-layer');
+    edgesLayer.innerHTML = '';
+
+    allEdges.forEach(([u, v, w]) => {
+        const p1 = getSvgCoords(u);
+        const p2 = getSvgCoords(v);
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const ux = dx / dist;
+        const uy = dy / dist;
+
+        const x1 = p1.x + NODE_RADIUS * ux;
+        const y1 = p1.y + NODE_RADIUS * uy;
+        const x2 = p2.x - NODE_RADIUS * ux;
+        const y2 = p2.y - NODE_RADIUS * uy;
+
+        const pairKey = `${Math.min(u, v)}--${Math.max(u, v)}`;
+        const isMst = activeMstPairs.has(pairKey);
+        const isRecent = (pairKey === addedPair && viewMode !== 'final');
+
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', x1.toFixed(1));
+        line.setAttribute('y1', y1.toFixed(1));
+        line.setAttribute('x2', x2.toFixed(1));
+        line.setAttribute('y2', y2.toFixed(1));
+        line.setAttribute('class', `edge-line ${isMst ? 'edge-mst' : 'edge-non-mst'} ${isRecent ? 'edge-recent' : ''}`);
+        edgesLayer.appendChild(line);
+    });
+
+    // 2. Render Edge Weight Labels (Collision-free centered badges)
+    const labelsLayer = document.getElementById('svg-edge-labels-layer');
+    labelsLayer.innerHTML = '';
+
+    allEdges.forEach(([u, v, w]) => {
+        const pairKey = `${Math.min(u, v)}--${Math.max(u, v)}`;
+        const isMst = activeMstPairs.has(pairKey);
+        const coords = getLabelSvgCoords(u, v);
+
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        const badgeW = String(w).length > 2 ? 30 : 24;
+        const badgeH = 18;
+
+        const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        rect.setAttribute('x', (coords.x - badgeW / 2).toFixed(1));
+        rect.setAttribute('y', (coords.y - badgeH / 2).toFixed(1));
+        rect.setAttribute('width', badgeW);
+        rect.setAttribute('height', badgeH);
+        rect.setAttribute('rx', '5');
+        rect.setAttribute('ry', '5');
+        rect.setAttribute('class', 'badge-rect');
+
+        if (isMst) {
+            rect.setAttribute('fill', '#064e3b');
+            rect.setAttribute('stroke', '#10b981');
+            rect.setAttribute('stroke-width', '1.6');
+        } else {
+            rect.setAttribute('fill', '#1e293b');
+            rect.setAttribute('stroke', '#475569');
+            rect.setAttribute('stroke-width', '1.2');
+        }
+
+        const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        text.setAttribute('x', coords.x.toFixed(1));
+        text.setAttribute('y', (coords.y + 0.5).toFixed(1));
+        text.setAttribute('text-anchor', 'middle');
+        text.setAttribute('dominant-baseline', 'central');
+        text.setAttribute('class', 'badge-text');
+        text.setAttribute('fill', isMst ? '#a7f3d0' : '#cbd5e1');
+        text.textContent = w;
+
+        g.appendChild(rect);
+        g.appendChild(text);
+        labelsLayer.appendChild(g);
+    });
+
+    // 3. Render Nodes
+    const nodesLayer = document.getElementById('svg-nodes-layer');
+    nodesLayer.innerHTML = '';
+
+    for (let i = 0; i < numVertices; i++) {
+        const p = getSvgCoords(i);
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        const isIso = isolatedNodes.has(i);
+        const isFocus = (i === currentNode);
+        const inTree = treeNodes.has(i);
+
+        if (isFocus) {
+            const pulseRing = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            pulseRing.setAttribute('cx', p.x.toFixed(1));
+            pulseRing.setAttribute('cy', p.y.toFixed(1));
+            pulseRing.setAttribute('r', (NODE_RADIUS + 7).toFixed(1));
+            pulseRing.setAttribute('fill', 'none');
+            pulseRing.setAttribute('stroke', '#ef4444');
+            pulseRing.setAttribute('stroke-width', '2');
+            pulseRing.setAttribute('stroke-opacity', '0.7');
+            g.appendChild(pulseRing);
+        }
+
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('cx', p.x.toFixed(1));
+        circle.setAttribute('cy', p.y.toFixed(1));
+        circle.setAttribute('r', NODE_RADIUS);
+        circle.setAttribute('class', 'node-circle');
+
+        if (isIso) {
+            circle.setAttribute('fill', '#0f172a');
+            circle.setAttribute('stroke', '#64748b');
+            circle.setAttribute('stroke-width', '2');
+            circle.setAttribute('stroke-dasharray', '4 3');
+        } else if (isFocus) {
+            circle.setAttribute('fill', '#ef4444');
+            circle.setAttribute('stroke', '#991b1b');
+            circle.setAttribute('stroke-width', '3');
+            circle.setAttribute('filter', 'url(#glow-node)');
+        } else if (inTree) {
+            circle.setAttribute('fill', '#064e3b');
+            circle.setAttribute('stroke', '#10b981');
+            circle.setAttribute('stroke-width', '2.5');
+        } else {
+            circle.setAttribute('fill', '#1e293b');
+            circle.setAttribute('stroke', '#3b82f6');
+            circle.setAttribute('stroke-width', '2.5');
+        }
+        g.appendChild(circle);
+
+        const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        label.setAttribute('x', p.x.toFixed(1));
+        label.setAttribute('y', (p.y + 0.5).toFixed(1));
+        label.setAttribute('text-anchor', 'middle');
+        label.setAttribute('dominant-baseline', 'central');
+        label.setAttribute('class', 'node-label');
+        label.setAttribute('fill', isIso ? '#94a3b8' : '#ffffff');
+        label.textContent = i;
+        g.appendChild(label);
+
+        // For isolated node, add explicit "deg: 0" tag
+        if (isIso) {
+            const tag = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+            tag.setAttribute('x', p.x.toFixed(1));
+            tag.setAttribute('y', (p.y + NODE_RADIUS + 13).toFixed(1));
+            tag.setAttribute('text-anchor', 'middle');
+            tag.setAttribute('fill', '#94a3b8');
+            tag.setAttribute('font-size', '10.5');
+            tag.setAttribute('font-weight', '700');
+            tag.textContent = 'deg: 0';
+            g.appendChild(tag);
+        }
+
+        nodesLayer.appendChild(g);
     }
 }
 
+// Update UI metrics, buttons, slider, and table rows
+function updateUI() {
+    const isFinal = (viewMode === 'final');
+    const step = isFinal && steps.length > 0
+        ? steps[steps.length - 1]
+        : (steps[currentStepIdx] || { current: -1, edges: [], added_edge: null, cost_so_far: 0 });
+
+    // Step counter
+    document.getElementById('disp-step-counter').textContent = isFinal
+        ? `Final MST Result (${steps.length} Steps)`
+        : `Step ${currentStepIdx + 1} of ${steps.length}`;
+
+    // Focus node
+    const focusEl = document.getElementById('disp-focus-node');
+    if (isFinal) {
+        focusEl.textContent = 'Completed';
+        focusEl.style.color = '#10b981';
+    } else if (step.current !== null && step.current !== undefined && step.current >= 0) {
+        focusEl.textContent = `Node ${step.current}`;
+        focusEl.style.color = '#ef4444';
+    } else {
+        focusEl.textContent = 'Initial';
+        focusEl.style.color = '#94a3b8';
+    }
+
+    // Added edge
+    const addedEl = document.getElementById('disp-added-edge');
+    if (step.added_edge) {
+        addedEl.textContent = `+ (${step.added_edge[0]}, ${step.added_edge[1]}) [W: ${step.added_edge[2]}]`;
+    } else if (currentStepIdx === 0 && !isFinal) {
+        addedEl.textContent = 'Root Vertex Selected';
+    } else {
+        addedEl.textContent = isFinal ? `${step.edges.length} Edges in Tree` : 'None';
+    }
+
+    // Cost so far
+    document.getElementById('disp-cost-sofar').textContent = isFinal ? totalWeight : step.cost_so_far;
+
+    // Slider
+    document.getElementById('step-slider').value = currentStepIdx + 1;
+
+    // Button states
+    document.getElementById('btn-prev').disabled = (currentStepIdx === 0 || isFinal);
+    document.getElementById('btn-next').disabled = (currentStepIdx >= steps.length - 1 || isFinal);
+
+    // Sync image if image mode is active
+    if (stepImages.length > 0) {
+        const imgIdx = isFinal ? (stepImages.length - 1) : currentStepIdx;
+        const imgEl = document.getElementById('main-graph-img');
+        if (imgEl) {
+            imgEl.src = 'data:image/png;base64,' + stepImages[imgIdx];
+        }
+    }
+
+    // Render vector SVG
+    renderSvgStep(currentStepIdx);
+}
+
+// Stepper controls
 function nextStep() {
-    if (index < steps.length - 1) {
-        index++;
-        showStep();
+    if (viewMode === 'final') setViewMode('stepper');
+    if (currentStepIdx < steps.length - 1) {
+        currentStepIdx++;
+        updateUI();
+    } else {
+        pause();
     }
 }
 
 function prevStep() {
-    if (index > 0) {
-        index--;
-        showStep();
+    if (viewMode === 'final') setViewMode('stepper');
+    if (currentStepIdx > 0) {
+        currentStepIdx--;
+        updateUI();
     }
 }
 
-function playAnimation() {
-    if (interval) clearInterval(interval);
-
-    let overlay = document.getElementById("flow-overlay");
-    overlay.classList.add("flow-active");
-
-    interval = setInterval(() => {
-        if (index < steps.length - 1) {
-            index++;
-            showStep();
-        } else {
-            clearInterval(interval);
-            overlay.classList.remove("flow-active");
-            alert("Animation completed.");
-        }
-    }, 1000);
+function resetStep() {
+    pause();
+    viewMode = 'stepper';
+    currentStepIdx = 0;
+    updateModeButtons();
+    updateUI();
 }
 
-window.onload = function() {
-    showStep();
-};
+function seekStep(val) {
+    pause();
+    viewMode = 'stepper';
+    currentStepIdx = Math.max(0, Math.min(steps.length - 1, val - 1));
+    updateModeButtons();
+    updateUI();
+}
+
+function setViewMode(mode) {
+    pause();
+    viewMode = mode;
+    if (mode === 'final') {
+        currentStepIdx = Math.max(0, steps.length - 1);
+    }
+    updateModeButtons();
+    updateUI();
+}
+
+function updateModeButtons() {
+    document.getElementById('btn-view-stepper').classList.toggle('active', viewMode === 'stepper');
+    document.getElementById('btn-view-final').classList.toggle('active', viewMode === 'final');
+}
+
+function setRenderer(r) {
+    renderer = r;
+    const svgEl = document.getElementById('mst-svg');
+    const imgEl = document.getElementById('main-graph-img');
+    document.getElementById('btn-renderer-svg').classList.toggle('active', r === 'svg');
+    document.getElementById('btn-renderer-img').classList.toggle('active', r === 'img');
+
+    if (r === 'svg') {
+        svgEl.style.display = 'block';
+        imgEl.style.display = 'none';
+    } else {
+        svgEl.style.display = 'none';
+        imgEl.style.display = 'block';
+    }
+}
+
+function setSpeed(ms) {
+    playSpeed = parseInt(ms);
+    if (isPlaying) {
+        pause();
+        play();
+    }
+}
+
+function togglePlay() {
+    if (isPlaying) {
+        pause();
+    } else {
+        play();
+    }
+}
+
+function play() {
+    if (viewMode === 'final' || currentStepIdx >= steps.length - 1) {
+        currentStepIdx = 0;
+        viewMode = 'stepper';
+        updateModeButtons();
+    }
+    isPlaying = true;
+    document.getElementById('play-icon').className = 'fas fa-pause';
+    document.getElementById('play-text').textContent = 'Pause';
+    clearInterval(playInterval);
+    playInterval = setInterval(() => {
+        if (currentStepIdx < steps.length - 1) {
+            currentStepIdx++;
+            updateUI();
+        } else {
+            pause();
+        }
+    }, playSpeed);
+}
+
+function pause() {
+    isPlaying = false;
+    clearInterval(playInterval);
+    document.getElementById('play-icon').className = 'fas fa-play';
+    document.getElementById('play-text').textContent = 'Play';
+}
+
+// Initial mount
+document.addEventListener('DOMContentLoaded', () => {
+    updateUI();
+});
 </script>
 
 {% endblock %}

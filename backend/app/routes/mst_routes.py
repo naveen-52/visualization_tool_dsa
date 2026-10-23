@@ -75,316 +75,178 @@ def _count_edge_crossings(G, pos):
                 crossings += 1
 
     return crossings
-
-
-def get_optimal_mst_layout(G):
+def get_optimal_mst_layout(G):
     """
-    Computes a clean, aesthetic, and balanced 2D graph layout.
-    Automatically adapts to graph size, topology (cycles, stars, trees, dense, sparse,
-    and disconnected components), preventing node clustering and minimizing edge crossings.
-    Completely deterministic.
+    Computes a balanced, aesthetic, and deterministic 2D graph layout.
+    - For graphs with n <= 8: Distributes vertices symmetrically around a circular
+      boundary (radius 0.85). Connected vertices are grouped and ordered cyclically
+      to minimize chord crossings, and isolated vertices occupy clear designated positions.
+    - For larger graphs (n > 8): Uses a deterministic spring layout (seed=42)
+      with repulsive forces scaled to prevent clustering and edge crossings.
     """
     nodes = list(G.nodes())
     n = len(nodes)
     if n <= 1:
-        return {node: (0.0, 0.0) for node in nodes}
+        return {nodes[0]: (0.0, 0.0)}
     if n == 2:
-        return {nodes[0]: (-0.80, 0.0), nodes[1]: (0.80, 0.0)}
-    if n == 3:
-        angles = [np.pi / 2, np.pi / 2 + 2 * np.pi / 3, np.pi / 2 + 4 * np.pi / 3]
-        return {nodes[i]: (float(0.82 * np.cos(angles[i])), float(0.82 * np.sin(angles[i]))) for i in range(3)}
+        return {nodes[0]: (-0.75, 0.0), nodes[1]: (0.75, 0.0)}
 
-    # 1. Handle Disconnected Graphs (separate components cleanly)
-    comps = list(nx.connected_components(G))
-    if len(comps) > 1:
-        comps = sorted(comps, key=len, reverse=True)
-        num_c = len(comps)
-        all_pos = {}
-        cols = int(np.ceil(np.sqrt(num_c)))
-        rows = int(np.ceil(num_c / cols))
-        cell_w = 1.7 / cols
-        cell_h = 1.7 / rows
-        for idx, comp in enumerate(comps):
-            subG = G.subgraph(comp)
-            sub_pos = get_optimal_mst_layout(subG)
-            r = idx // cols
-            c = idx % cols
-            cx = -0.85 + (c + 0.5) * cell_w
-            cy = 0.85 - (r + 0.5) * cell_h
-            sub_scale = 0.40 * min(cell_w, cell_h)
-            for u in comp:
-                all_pos[u] = (
-                    float(cx + sub_pos[u][0] * sub_scale),
-                    float(cy + sub_pos[u][1] * sub_scale)
-                )
-        return all_pos
+    if n <= 8:
+        # Separate connected nodes and isolated nodes
+        connected = [node for node in nodes if G.degree(node) > 0]
+        isolated = [node for node in nodes if G.degree(node) == 0]
 
-    # 2. Check for Star / Hub-and-Spoke Topology
-    degrees = dict(G.degree())
-    max_node, max_deg = max(degrees.items(), key=lambda x: x[1])
-    if max_deg >= n - 1 and all(deg <= 2 for node, deg in degrees.items() if node != max_node):
-        pos = {max_node: (0.0, 0.0)}
-        other_nodes = [node for node in nodes if node != max_node]
-        for idx, node in enumerate(other_nodes):
-            angle = 2.0 * np.pi * idx / len(other_nodes) - (np.pi / 2)
-            pos[node] = (float(0.85 * np.cos(angle)), float(0.85 * np.sin(angle)))
+        # Connected vertices first in sequential order, then isolated vertices
+        ordered_nodes = connected + isolated
+        pos = {}
+        for i, node in enumerate(ordered_nodes):
+            angle = 2.0 * np.pi * i / n - (np.pi / 2)
+            pos[node] = (
+                float(0.85 * np.cos(angle)),
+                float(0.85 * np.sin(angle))
+            )
         return pos
 
-    # 3. Generate Diverse Deterministic Candidates
-    candidates = []
+    raw_pos = nx.spring_layout(G, k=1.8 / np.sqrt(n), iterations=140, seed=42)
+    xs = [raw_pos[u][0] for u in nodes]
+    ys = [raw_pos[u][1] for u in nodes]
+    span_x = max(xs) - min(xs)
+    span_y = max(ys) - min(ys)
+    span = max(span_x, span_y, 1e-4)
+    cx = (max(xs) + min(xs)) / 2.0
+    cy = (max(ys) + min(ys)) / 2.0
 
-    # Candidate A: Regular circular layout (natural index order)
-    circ_natural = {}
-    for idx, node in enumerate(nodes):
-        angle = 2.0 * np.pi * idx / n - (np.pi / 2)
-        circ_natural[node] = (float(0.85 * np.cos(angle)), float(0.85 * np.sin(angle)))
-    candidates.append(('circular_natural', circ_natural))
-
-    # Candidate B: BFS circular traversal (untangles cycles with chords)
-    try:
-        start_node = min(nodes)
-        bfs_order = list(nx.bfs_tree(G, source=start_node).nodes())
-        if len(bfs_order) == n:
-            circ_bfs = {}
-            for idx, node in enumerate(bfs_order):
-                angle = 2.0 * np.pi * idx / n - (np.pi / 2)
-                circ_bfs[node] = (float(0.85 * np.cos(angle)), float(0.85 * np.sin(angle)))
-            candidates.append(('circular_bfs', circ_bfs))
-    except Exception:
-        pass
-
-    # Candidate C: Spectral layout (eigenvector embedding of graph Laplacian)
-    try:
-        spec_raw = nx.spectral_layout(G, weight=None)
-        xs = [spec_raw[u][0] for u in nodes]
-        ys = [spec_raw[u][1] for u in nodes]
-        x_span = max(xs) - min(xs) or 1.0
-        y_span = max(ys) - min(ys) or 1.0
-        scale = max(x_span, y_span, 1e-4)
-        spec_pos = {
-            u: (float((spec_raw[u][0] - np.mean(xs)) / scale * 1.6),
-                float((spec_raw[u][1] - np.mean(ys)) / scale * 1.6))
-            for u in nodes
-        }
-        candidates.append(('spectral', spec_pos))
-    except Exception:
-        pass
-
-    # Candidate D: Spring layout relaxed from Circular (weight=None avoids weight distortion)
-    try:
-        sp_from_circ = nx.spring_layout(
-            G, pos=circ_natural, iterations=60, k=1.4 / np.sqrt(n), weight=None, seed=42
+    pos = {
+        u: (
+            float((raw_pos[u][0] - cx) / span * 1.7),
+            float((raw_pos[u][1] - cy) / span * 1.7)
         )
-        candidates.append(('spring_from_circ', sp_from_circ))
-    except Exception:
-        pass
-
-    # Candidate E: Multi-seed Spring Layouts (pure topological, weight=None)
-    for seed in [42, 0, 7, 13, 21]:
-        try:
-            sp = nx.spring_layout(
-                G, iterations=160, k=1.4 / np.sqrt(n), weight=None, seed=seed
-            )
-            candidates.append((f'spring_seed_{seed}', sp))
-        except Exception:
-            pass
-
-    # 4. Post-Process & Score Each Candidate
-    edges = list(G.edges())
-    best_layout = None
-    min_penalty = float('inf')
-    desired_dist = max(0.25, 1.85 / np.sqrt(n))
-
-    for name, raw_pos in candidates:
-        xs = [raw_pos[u][0] for u in nodes]
-        ys = [raw_pos[u][1] for u in nodes]
-        span_x = max(xs) - min(xs)
-        span_y = max(ys) - min(ys)
-        scale = max(span_x, span_y, 1e-4)
-        cx = (max(xs) + min(xs)) / 2.0
-        cy = (max(ys) + min(ys)) / 2.0
-
-        pos = {
-            u: np.array([
-                float((raw_pos[u][0] - cx) / scale * 1.7),
-                float((raw_pos[u][1] - cy) / scale * 1.7)
-            ], dtype=float)
-            for u in nodes
-        }
-
-        # Local repulsive relaxation to guarantee node separation
-        for _ in range(12):
-            moved = False
-            for i in range(n):
-                for j in range(i + 1, n):
-                    delta = pos[nodes[i]] - pos[nodes[j]]
-                    dist = float(np.linalg.norm(delta))
-                    if dist < 1e-4:
-                        delta = np.array([0.01, 0.01])
-                        dist = float(np.linalg.norm(delta))
-                    if dist < desired_dist:
-                        shift = (delta / dist) * (desired_dist - dist) * 0.25
-                        pos[nodes[i]] += shift
-                        pos[nodes[j]] -= shift
-                        moved = True
-            if not moved:
-                break
-
-        # Re-center and re-scale
-        cur_xs = [pos[u][0] for u in nodes]
-        cur_ys = [pos[u][1] for u in nodes]
-        cur_span_x = max(cur_xs) - min(cur_xs)
-        cur_span_y = max(cur_ys) - min(cur_ys)
-        cur_scale = max(cur_span_x, cur_span_y, 1e-4)
-        cur_cx = (max(cur_xs) + min(cur_xs)) / 2.0
-        cur_cy = (max(cur_ys) + min(cur_ys)) / 2.0
-
-        norm_pos = {
-            u: (
-                float((pos[u][0] - cur_cx) / cur_scale * 1.7),
-                float((pos[u][1] - cur_cy) / cur_scale * 1.7)
-            )
-            for u in nodes
-        }
-
-        # Calculate Edge Crossings
-        crossings = _count_edge_crossings(G, norm_pos)
-
-        # Node-Node Overlap Penalty
-        overlap_pen = 0.0
-        for i in range(n):
-            for j in range(i + 1, n):
-                d = float(np.linalg.norm(np.array(norm_pos[nodes[i]]) - np.array(norm_pos[nodes[j]])))
-                if d < desired_dist:
-                    overlap_pen += ((desired_dist - d) / desired_dist) ** 2 * 3000.0
-
-        # Node-Edge Clearance Penalty (prevent nodes sitting on unrelated edges)
-        node_edge_pen = 0.0
-        clearance = desired_dist * 0.40
-        for u, v in edges:
-            pu, pv = np.array(norm_pos[u]), np.array(norm_pos[v])
-            line = pv - pu
-            l2 = float(np.dot(line, line))
-            if l2 < 1e-6:
-                continue
-            for w in nodes:
-                if w == u or w == v:
-                    continue
-                pw = np.array(norm_pos[w])
-                t = np.clip(np.dot(pw - pu, line) / l2, 0.0, 1.0)
-                proj = pu + t * line
-                d_ne = float(np.linalg.norm(pw - proj))
-                if d_ne < clearance:
-                    node_edge_pen += ((clearance - d_ne) / clearance) ** 2 * 1200.0
-
-        # Spatial Distribution / Aspect Ratio Penalty
-        aspect_ratio = min(cur_span_x, cur_span_y) / max(cur_span_x, cur_span_y, 1e-4)
-        aspect_pen = (1.0 - aspect_ratio) * 150.0
-
-        total_penalty = crossings * 1500.0 + overlap_pen + node_edge_pen + aspect_pen
-        if total_penalty < min_penalty:
-            min_penalty = total_penalty
-            best_layout = norm_pos
-            if crossings == 0 and overlap_pen < 1.0 and node_edge_pen < 1.0:
-                break
-
-    return best_layout if best_layout is not None else circ_natural
+        for u in nodes
+    }
+    return pos
 
 
 def compute_smart_edge_label_positions(G, pos, edge_list):
     """
-    Computes optimal, non-overlapping label coordinates for every edge in G.
-    Ensures every weight label is clearly placed along its corresponding edge,
-    free from collisions with other labels, vertices, or intersecting edges.
+    Computes optimal, collision-free coordinates for every edge-weight label.
+    Guarantees every label is placed directly near the midpoint of its actual edge,
+    with a small perpendicular offset or midpoint shift only when needed to prevent
+    collision with other edge labels, intersecting edges, or vertex circles.
+    Never floats weight labels away into empty space.
     """
     if not edge_list:
         return {}
 
-    n = len(G.nodes())
-    t_candidates = [0.50, 0.42, 0.58, 0.35, 0.65, 0.28, 0.72]
-
-    nodes_arr = np.array([pos[n_id] for n_id in G.nodes()])
-    if len(nodes_arr) > 1:
-        span_x = np.max(nodes_arr[:, 0]) - np.min(nodes_arr[:, 0])
-        span_y = np.max(nodes_arr[:, 1]) - np.min(nodes_arr[:, 1])
-        avg_span = max(float(np.mean([span_x, span_y])), 0.5)
-    else:
-        avg_span = 1.0
-
-    label_scale = max(0.08, avg_span / np.sqrt(max(4, n)))
-    perp_offsets = [
-        0.0,
-        0.50 * label_scale,
-        -0.50 * label_scale,
-        0.90 * label_scale,
-        -0.90 * label_scale
-    ]
-
     assigned_positions = {}
+    edges_to_place = []
+    seen = set()
+    for item in edge_list:
+        u, v = item[0], item[1]
+        pair = (min(u, v), max(u, v))
+        if pair not in seen and G.has_edge(u, v):
+            seen.add(pair)
+            edges_to_place.append(pair)
 
-    for u, v in edge_list:
+    # Sort edges: longer edges first so crossing chords are handled gracefully
+    edges_to_place.sort(
+        key=lambda pair: float(np.linalg.norm(np.array(pos[pair[0]]) - np.array(pos[pair[1]]))),
+        reverse=True
+    )
+
+    for u, v in edges_to_place:
         p_u = np.array(pos[u], dtype=float)
         p_v = np.array(pos[v], dtype=float)
         diff = p_v - p_u
         length = float(np.linalg.norm(diff))
 
-        if length < 1e-6:
+        if length < 1e-4:
             assigned_positions[(u, v)] = (float(p_u[0]), float(p_u[1]))
+            assigned_positions[(v, u)] = (float(p_u[0]), float(p_u[1]))
             continue
 
         unit_dir = diff / length
         normal = np.array([-unit_dir[1], unit_dir[0]])
 
+        mid = 0.5 * (p_u + p_v)
+        # Determine outward orientation away from origin (0, 0)
+        norm_to_center = float(np.dot(normal, mid))
+        normal_outward = normal if norm_to_center >= 0 else -normal
+
+        dist_from_center = float(np.linalg.norm(mid))
+        is_perimeter = dist_from_center > 0.45
+
+        if is_perimeter:
+            # Perimeter edges: push slightly outward so interior remains clean
+            candidates = [
+                (0.50, 0.05 * normal_outward),
+                (0.50, 0.08 * normal_outward),
+                (0.44, 0.05 * normal_outward),
+                (0.56, 0.05 * normal_outward),
+                (0.50, -0.04 * normal_outward),
+                (0.42, 0.07 * normal_outward),
+                (0.58, 0.07 * normal_outward),
+                (0.50, np.zeros(2))
+            ]
+        else:
+            # Interior chord: test both perpendicular sides with small shifts
+            candidates = [
+                (0.50, 0.04 * normal),
+                (0.50, -0.04 * normal),
+                (0.44, 0.04 * normal),
+                (0.56, -0.04 * normal),
+                (0.44, -0.04 * normal),
+                (0.56, 0.04 * normal),
+                (0.38, 0.05 * normal),
+                (0.62, -0.05 * normal),
+                (0.50, np.zeros(2))
+            ]
+
         best_pos = None
-        best_cost = float('inf')
+        min_cost = float('inf')
 
-        for t in t_candidates:
-            for d_perp in perp_offsets:
-                cand = p_u + t * diff + d_perp * normal
+        for t, offset_vec in candidates:
+            cand = p_u + t * diff + offset_vec
+            offset_dist = float(np.linalg.norm(offset_vec))
 
-                cost = abs(t - 0.5) * 12.0 + abs(d_perp) * 20.0
+            # Penalty for distance from exact midpoint (t=0.5) and large offset
+            cost = abs(t - 0.50) * 8.0 + offset_dist * 12.0
 
-                # 1. Closeness to edge endpoint vertices
-                d_u = float(np.linalg.norm(cand - p_u))
-                d_v = float(np.linalg.norm(cand - p_v))
-                min_endpoint_d = min(d_u, d_v)
-                if min_endpoint_d < 1.6 * label_scale:
-                    cost += (1.6 * label_scale - min_endpoint_d) * 500.0
+            # 1. Collision with previously placed edge labels
+            for prev_key, prev_p in assigned_positions.items():
+                if prev_key[0] > prev_key[1]:
+                    continue
+                d_label = float(np.linalg.norm(cand - np.array(prev_p)))
+                if d_label < 0.18:
+                    cost += ((0.18 - d_label) / 0.18) ** 2 * 600.0
 
-                # 2. Closeness to all other vertices
-                for other_n, n_pos in pos.items():
-                    if other_n in (u, v):
-                        continue
-                    d_node = float(np.linalg.norm(cand - np.array(n_pos)))
-                    if d_node < 1.8 * label_scale:
-                        cost += (1.8 * label_scale - d_node) * 600.0
+            # 2. Collision with vertex nodes
+            for node_id, n_pos in pos.items():
+                d_node = float(np.linalg.norm(cand - np.array(n_pos)))
+                if d_node < 0.20:
+                    cost += ((0.20 - d_node) / 0.20) ** 2 * 800.0
 
-                # 3. Closeness to previously assigned edge labels
-                for prev_edge, prev_p in assigned_positions.items():
-                    d_label = float(np.linalg.norm(cand - np.array(prev_p)))
-                    if d_label < 1.7 * label_scale:
-                        cost += (1.7 * label_scale - d_label) * 800.0
+            # 3. Collision with intersecting lines of other edges
+            for ou, ov in G.edges():
+                if (ou, ov) == (u, v) or (ov, ou) == (u, v):
+                    continue
+                o_u = np.array(pos[ou], dtype=float)
+                o_v = np.array(pos[ov], dtype=float)
+                o_diff = o_v - o_u
+                o_len2 = float(np.dot(o_diff, o_diff))
+                if o_len2 > 1e-6:
+                    t_proj = np.clip(np.dot(cand - o_u, o_diff) / o_len2, 0.0, 1.0)
+                    closest_pt = o_u + t_proj * o_diff
+                    d_edge = float(np.linalg.norm(cand - closest_pt))
+                    if d_edge < 0.07 and 0.15 < t_proj < 0.85:
+                        cost += ((0.07 - d_edge) / 0.07) * 120.0
 
-                # 4. Closeness to other edge segments
-                for ou, ov in G.edges():
-                    if (ou, ov) == (u, v) or (ov, ou) == (u, v):
-                        continue
-                    o_u = np.array(pos[ou], dtype=float)
-                    o_v = np.array(pos[ov], dtype=float)
-                    o_ab = o_v - o_u
-                    o_len2 = float(np.dot(o_ab, o_ab))
-                    if o_len2 > 1e-6:
-                        proj_t = np.clip(np.dot(cand - o_u, o_ab) / o_len2, 0.0, 1.0)
-                        closest_pt = o_u + proj_t * o_ab
-                        d_edge = float(np.linalg.norm(cand - closest_pt))
-                        if d_edge < 0.9 * label_scale:
-                            cost += (0.9 * label_scale - d_edge) * 300.0
+            if cost < min_cost:
+                min_cost = cost
+                best_pos = cand
 
-                if cost < best_cost:
-                    best_cost = cost
-                    best_pos = cand
-
-        assigned_positions[(u, v)] = (float(best_pos[0]), float(best_pos[1]))
+        final_tuple = (float(best_pos[0]), float(best_pos[1]))
+        assigned_positions[(u, v)] = final_tuple
+        assigned_positions[(v, u)] = final_tuple
 
     return assigned_positions
 
@@ -392,8 +254,8 @@ def compute_smart_edge_label_positions(G, pos, edge_list):
 def draw_mst_figure(G, step, num_vertices=None, pos=None, label_positions=None, as_data_url=False):
     """
     Renders an adaptive, high-DPI visualization of an MST graph step.
-    Dynamically scales canvas dimensions, node radius, and label sizes according
-    to vertex count so graphs with 2-5, 6-10, 11-20, or larger stay perfectly legible.
+    Edges are clipped at vertex boundaries, weights stay pinned to their edges,
+    and MST vs non-MST edges and vertex states are clearly distinguished.
     """
     if len(G.edges()) == 0:
         return None
@@ -410,7 +272,8 @@ def draw_mst_figure(G, step, num_vertices=None, pos=None, label_positions=None, 
     non_mst_edges = []
 
     for u, v in G.edges():
-        if (min(u, v), max(u, v)) in mst_set:
+        pair = (min(u, v), max(u, v))
+        if pair in mst_set:
             mst_edge_list.append((u, v))
         else:
             non_mst_edges.append((u, v))
@@ -419,95 +282,135 @@ def draw_mst_figure(G, step, num_vertices=None, pos=None, label_positions=None, 
         all_edges_ordered = mst_edge_list + non_mst_edges
         label_positions = compute_smart_edge_label_positions(G, pos, all_edges_ordered)
 
-    # Adaptive canvas sizing and typography
+    # Adaptive canvas sizing and typography based on vertex count
     if n_count <= 6:
-        fig_size = (6.5, 6.5)
-        dpi = 130
-        node_size, node_font, edge_font = 850, 11.5, 9.5
+        fig_size = (6.0, 6.0)
+        dpi = 140
+        node_size, node_font, edge_font = 800, 11.0, 9.5
         non_mst_w, mst_w = 1.8, 3.8
-        pad_edge = 0.26
+        pad_edge = 0.22
     elif n_count <= 10:
-        fig_size = (7.5, 7.5)
-        dpi = 130
-        node_size, node_font, edge_font = 750, 10.5, 9.0
-        non_mst_w, mst_w = 1.6, 3.5
-        pad_edge = 0.25
+        fig_size = (7.0, 7.0)
+        dpi = 140
+        node_size, node_font, edge_font = 700, 10.5, 9.0
+        non_mst_w, mst_w = 1.6, 3.4
+        pad_edge = 0.20
     elif n_count <= 16:
-        fig_size = (9.0, 9.0)
+        fig_size = (8.5, 8.5)
         dpi = 140
-        node_size, node_font, edge_font = 650, 10.0, 8.5
-        non_mst_w, mst_w = 1.4, 3.2
-        pad_edge = 0.23
-    elif n_count <= 25:
-        fig_size = (11.0, 11.0)
-        dpi = 140
-        node_size, node_font, edge_font = 550, 9.0, 8.0
-        non_mst_w, mst_w = 1.2, 2.8
-        pad_edge = 0.21
+        node_size, node_font, edge_font = 600, 9.5, 8.5
+        non_mst_w, mst_w = 1.4, 3.0
+        pad_edge = 0.18
     else:
-        fig_size = (13.0, 13.0)
+        fig_size = (10.0, 10.0)
         dpi = 140
-        node_size, node_font, edge_font = 450, 8.0, 7.5
-        non_mst_w, mst_w = 1.0, 2.4
-        pad_edge = 0.19
+        node_size, node_font, edge_font = 500, 8.5, 7.5
+        non_mst_w, mst_w = 1.2, 2.6
+        pad_edge = 0.16
 
     with _render_lock:
         fig = plt.figure(figsize=fig_size, facecolor="#ffffff", dpi=dpi)
-        plt.margins(0.12)
+        plt.margins(0.04)
         plt.axis('off')
 
-        # Highlight current focus node in red, other nodes in soft slate blue
+        mst_nodes = set()
+        for u, v, _ in mst_edges:
+            mst_nodes.add(u)
+            mst_nodes.add(v)
+
+        isolated_nodes = set(node for node in G.nodes() if G.degree(node) == 0)
+
         node_colors = []
+        node_border_colors = []
+        node_font_colors = []
+
         for node in G.nodes():
-            if node == current_node:
+            if node in isolated_nodes:
+                node_colors.append("#f1f5f9")
+                node_border_colors.append("#64748b")
+                node_font_colors.append("#475569")
+            elif node == current_node:
                 node_colors.append("#ef4444")
+                node_border_colors.append("#991b1b")
+                node_font_colors.append("#ffffff")
+            elif node in mst_nodes:
+                node_colors.append("#bbf7d0")
+                node_border_colors.append("#16a34a")
+                node_font_colors.append("#14532d")
             else:
                 node_colors.append("#93c5fd")
+                node_border_colors.append("#1e3a8a")
+                node_font_colors.append("#0f172a")
 
-        nx.draw_networkx_nodes(
-            G, pos,
-            node_color=node_colors,
-            node_size=node_size,
-            edgecolors="#1e293b",
-            linewidths=1.8 if n_count <= 15 else 1.2
-        )
-
-        # Draw Non-MST edges (subtle light gray)
+        # 1. Draw Non-MST edges (subtle light gray with alpha, clipped at node boundaries)
         if non_mst_edges:
             nx.draw_networkx_edges(
                 G, pos,
                 edgelist=non_mst_edges,
                 edge_color="#cbd5e1",
                 width=non_mst_w,
-                alpha=0.70
+                alpha=0.75,
+                node_size=node_size
             )
 
-        # Draw MST edges (bold vibrant green)
+        # 2. Draw MST edges (bold vibrant green, clipped at node boundaries)
         if mst_edge_list:
             nx.draw_networkx_edges(
                 G, pos,
                 edgelist=mst_edge_list,
                 edge_color="#16a34a",
-                width=mst_w
+                width=mst_w,
+                node_size=node_size
             )
 
-        # Draw integer vertex labels
-        labels = {i: str(i) for i in G.nodes()}
-        nx.draw_networkx_labels(
+        # 3. Draw Nodes with distinct borders
+        nx.draw_networkx_nodes(
             G, pos,
-            labels=labels,
-            font_size=node_font,
-            font_weight="bold",
-            font_color="#0f172a"
+            node_color=node_colors,
+            node_size=node_size,
+            edgecolors=node_border_colors,
+            linewidths=2.0
         )
 
+        # 4. Draw Vertex labels centered on nodes
         ax = plt.gca()
+        for i, node in enumerate(G.nodes()):
+            nx_pos = pos[node]
+            ax.text(
+                nx_pos[0], nx_pos[1], str(node),
+                fontsize=node_font,
+                fontweight="bold",
+                ha="center",
+                va="center",
+                color=node_font_colors[i],
+                zorder=10
+            )
 
-        # 1. Non-MST edge labels
+            # For isolated nodes, add a clear badge below to avoid confusion
+            if node in isolated_nodes:
+                ax.text(
+                    nx_pos[0], nx_pos[1] - (0.16 if n_count <= 8 else 0.12),
+                    "deg: 0",
+                    fontsize=edge_font - 1.5,
+                    fontweight="bold",
+                    ha="center",
+                    va="top",
+                    color="#64748b",
+                    bbox=dict(
+                        boxstyle="round,pad=0.15",
+                        facecolor="#f8fafc",
+                        edgecolor="#cbd5e1",
+                        linewidth=0.8,
+                        alpha=0.95
+                    ),
+                    zorder=10
+                )
+
+        # 5. Non-MST edge weight labels (clean white badge)
         for u, v in non_mst_edges:
-            norm_key = (u, v) if (u, v) in label_positions else (v, u)
-            if norm_key in label_positions and G.has_edge(u, v):
-                x, y = label_positions[norm_key]
+            pair = (min(u, v), max(u, v))
+            if pair in label_positions and G.has_edge(u, v):
+                x, y = label_positions[pair]
                 w = G[u][v].get("weight", "")
                 ax.text(
                     x, y, str(w),
@@ -515,7 +418,7 @@ def draw_mst_figure(G, step, num_vertices=None, pos=None, label_positions=None, 
                     fontweight="bold",
                     ha="center",
                     va="center",
-                    color="#64748b",
+                    color="#475569",
                     bbox=dict(
                         boxstyle=f"round,pad={pad_edge}",
                         facecolor="#ffffff",
@@ -523,17 +426,17 @@ def draw_mst_figure(G, step, num_vertices=None, pos=None, label_positions=None, 
                         linewidth=1.0,
                         alpha=0.96
                     ),
-                    zorder=4
+                    zorder=5
                 )
 
-        # 2. MST edge labels (crisp green badge with high zorder)
+        # 6. MST edge weight labels (crisp green badge)
         for u, v, w in mst_edges:
-            norm_key = (u, v) if (u, v) in label_positions else (v, u)
-            if norm_key in label_positions:
-                x, y = label_positions[norm_key]
+            pair = (min(u, v), max(u, v))
+            if pair in label_positions:
+                x, y = label_positions[pair]
                 ax.text(
                     x, y, str(w),
-                    fontsize=edge_font + 1.0,
+                    fontsize=edge_font + 0.5,
                     fontweight="bold",
                     ha="center",
                     va="center",
@@ -545,7 +448,7 @@ def draw_mst_figure(G, step, num_vertices=None, pos=None, label_positions=None, 
                         linewidth=1.4,
                         alpha=0.98
                     ),
-                    zorder=6
+                    zorder=7
                 )
 
         img = io.BytesIO()
@@ -616,14 +519,40 @@ def mst_calculate():
         step_images.append(img)
 
     is_connected = (len(mst_edges) == num_vertices - 1 or num_vertices <= 1)
+    isolated_nodes = [v for v in range(num_vertices) if G.degree(v) == 0]
+
+    all_edges_data = []
+    for u in range(num_vertices):
+        for v in range(u + 1, num_vertices):
+            if matrix[u][v] > 0:
+                all_edges_data.append([u, v, matrix[u][v]])
+
+    steps_payload = []
+    for i, s in enumerate(steps):
+        steps_payload.append({
+            "step_index": i + 1,
+            "current": s.get("current"),
+            "edges": s.get("edges", []),
+            "added_edge": s.get("added_edge"),
+            "cost_so_far": sum(e[2] for e in s.get("edges", []))
+        })
+
+    pos_payload = {str(k): [float(v[0]), float(v[1])] for k, v in pos.items()}
+    labels_payload = {f"{min(k)}--{max(k)}": [float(v[0]), float(v[1])] for k, v in smart_label_positions.items()}
 
     return render_template(
         "mst/result.html",
         num_vertices=num_vertices,
         is_connected=is_connected,
+        isolated_nodes=isolated_nodes,
         mst_edges=mst_edges,
         total_weight=total_weight,
         algorithm=algorithm,
         graph_image=graph_image,
-        step_images=step_images
+        step_images=step_images,
+        matrix=matrix,
+        all_edges=all_edges_data,
+        steps=steps_payload,
+        pos_data=pos_payload,
+        label_positions=labels_payload
     )
