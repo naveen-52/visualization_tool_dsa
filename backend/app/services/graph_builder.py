@@ -1,5 +1,6 @@
 import networkx as nx
-import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
+from matplotlib.backends.backend_agg import FigureCanvasAgg as FigureCanvas
 import io
 import base64
 
@@ -35,23 +36,25 @@ def generate_graph_image(G):
     # ✅ FIX: stable layout (same output every time)
     pos = nx.spring_layout(G, seed=42)
 
-    plt.figure(figsize=(6, 6))
+    fig = Figure(figsize=(6, 6))
+    FigureCanvas(fig)
+    ax = fig.add_subplot(111)
 
     nx.draw(
         G,
         pos,
+        ax=ax,
         with_labels=True,
         node_color="lightblue",
         node_size=800
     )
 
     edge_labels = nx.get_edge_attributes(G, "weight")
-    nx.draw_networkx_edge_labels(G, pos, edge_labels=edge_labels)
+    nx.draw_networkx_edge_labels(G, pos, edge_labels=edge_labels, ax=ax)
 
     # Convert to image (memory)
     img = io.BytesIO()
-    plt.savefig(img, format="png")
-    plt.close()
+    fig.savefig(img, format="png")
 
     img.seek(0)
 
@@ -98,23 +101,25 @@ def generate_huffman_tree_image(tree):
 
     traverse(tree)
 
-    plt.figure(figsize=(10, 6))
-    
+    fig = Figure(figsize=(10, 6))
+    FigureCanvas(fig)
+    ax = fig.add_subplot(111)
+
     nx.draw(
         G,
         pos,
+        ax=ax,
         with_labels=False,
         node_color="#60a5fa",
         node_size=1500,
         edge_color="gray",
         arrows=False
     )
-    
-    nx.draw_networkx_labels(G, pos, labels, font_size=10, font_family="sans-serif")
+
+    nx.draw_networkx_labels(G, pos, labels, ax=ax, font_size=10, font_family="sans-serif")
 
     img = io.BytesIO()
-    plt.savefig(img, format="png", bbox_inches='tight')
-    plt.close()
+    fig.savefig(img, format="png", bbox_inches='tight')
 
     img.seek(0)
     return base64.b64encode(img.getvalue()).decode()

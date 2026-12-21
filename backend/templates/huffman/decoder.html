@@ -833,21 +833,38 @@ body.light-mode-preview {
 
     function addRow(char = '', code = '') {
         const tr = document.createElement('tr');
-        tr.innerHTML = `
-            <td>
-                <input type="text" class="table-input char-input" maxlength="1" value="${char}" placeholder="e.g. A">
-            </td>
-            <td>
-                <input type="text" class="table-input code-input" value="${code}" placeholder="e.g. 01">
-            </td>
-            <td style="text-align: center;">
-                <button type="button" class="btn-delete-row" title="Delete Row"><i class="fas fa-trash-alt"></i></button>
-            </td>
-        `;
+        const tdChar = document.createElement('td');
+        const charInput = document.createElement('input');
+        charInput.type = 'text';
+        charInput.className = 'table-input char-input';
+        charInput.maxLength = 1;
+        charInput.value = char;
+        charInput.placeholder = 'e.g. A';
+        tdChar.appendChild(charInput);
+
+        const tdCode = document.createElement('td');
+        const codeInput = document.createElement('input');
+        codeInput.type = 'text';
+        codeInput.className = 'table-input code-input';
+        codeInput.value = code;
+        codeInput.placeholder = 'e.g. 01';
+        tdCode.appendChild(codeInput);
+
+        const tdAction = document.createElement('td');
+        tdAction.style.textAlign = 'center';
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn-delete-row';
+        delBtn.title = 'Delete Row';
+        delBtn.innerHTML = '<i class="fas fa-trash-alt"></i>';
+        tdAction.appendChild(delBtn);
+
+        tr.appendChild(tdChar);
+        tr.appendChild(tdCode);
+        tr.appendChild(tdAction);
         tableBody.appendChild(tr);
 
-        // Bind delete row
-        tr.querySelector('.btn-delete-row').addEventListener('click', () => {
+        delBtn.addEventListener('click', () => {
             tr.remove();
         });
     }

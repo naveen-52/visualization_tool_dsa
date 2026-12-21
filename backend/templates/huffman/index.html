@@ -1007,9 +1007,15 @@ body.light-mode-preview {
                     const chip = document.createElement('div');
                     chip.className = 'hx-code-chip';
                     const display = ch === ' ' ? '␣' : ch === '\n' ? '↵' : ch;
-                    chip.innerHTML =
-                        `<span class="char" title="char: ${ch === ' ' ? 'space' : ch}">${display}</span>` +
-                        `<span class="code">${code}</span>`;
+                    const charSpan = document.createElement('span');
+                    charSpan.className = 'char';
+                    charSpan.title = `char: ${ch === ' ' ? 'space' : ch}`;
+                    charSpan.textContent = display;
+                    const codeSpan = document.createElement('span');
+                    codeSpan.className = 'code';
+                    codeSpan.textContent = String(code);
+                    chip.appendChild(charSpan);
+                    chip.appendChild(codeSpan);
                     codesGrid.appendChild(chip);
                 });
             mappingSection.style.display = 'block';

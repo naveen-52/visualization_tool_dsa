@@ -189,6 +189,7 @@ body.light-mode-preview .edge { stroke: #302f2f !important; }
         <div class="primary-buttons">
             <!-- Chromatic Number -->
             <form action="{{ url_for('graph.graph_coloring_chromatic') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="num_vertices" value="{{ num_vertices }}">
                 {% for i in range(num_vertices) %}
                     {% for j in range(num_vertices) %}

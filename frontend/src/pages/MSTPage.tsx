@@ -28,7 +28,7 @@ export const MSTPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1.0);
 
-  const timerRef = useRef<any>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Initialize weighted matrix
   useEffect(() => {

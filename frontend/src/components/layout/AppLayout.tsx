@@ -31,8 +31,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
       {/* Main Workspace */}
       <div
-        className={`flex-1 flex flex-col min-h-screen transition-all duration-300 ${
-          collapsed ? 'ml-20' : 'ml-64'
+        className={`flex-1 flex flex-col min-h-screen min-w-0 overflow-x-hidden transition-all duration-300 ml-0 ${
+          collapsed ? 'md:ml-20' : 'md:ml-64'
         }`}
       >
         <Header

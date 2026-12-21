@@ -37,10 +37,10 @@ def huffman_encode():
             return jsonify({"error": "No text provided"}), 400
 
         text = data.get("text", "")
-        if not text:
-            return jsonify({"error": "Text cannot be empty"}), 400
+        if not isinstance(text, str) or not text:
+            return jsonify({"error": "Text must be a non-empty string"}), 400
             
-        include_steps = data.get("include_steps", True)
+        include_steps = bool(data.get("include_steps", True))
 
         # Delegate execution to service layer
         result = process_encode(text, include_steps=include_steps)
@@ -49,10 +49,8 @@ def huffman_encode():
 
     except ValueError as ve:
         return jsonify({"error": str(ve)}), 400
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        return jsonify({"error": "Internal Server Error", "details": str(e)}), 500
+    except Exception:
+        return jsonify({"error": "Internal Server Error"}), 500
 
 
 @huffman_bp.route("/huffman/decode", methods=["POST"])
@@ -65,8 +63,8 @@ def huffman_decode():
         encoded_text = data.get("encoded", "")
         codes = data.get("codes", {})
 
-        if not codes:
-            return jsonify({"error": "Codes mapping is missing or empty"}), 400
+        if not isinstance(encoded_text, str) or not isinstance(codes, dict) or not codes:
+            return jsonify({"error": "Valid 'encoded' string and 'codes' map are required"}), 400
 
         result = process_decode(encoded_text, codes)
 
@@ -74,7 +72,5 @@ def huffman_decode():
 
     except ValueError as ve:
         return jsonify({"error": str(ve)}), 400
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        return jsonify({"error": "Internal Server Error", "details": str(e)}), 500
+    except Exception:
+        return jsonify({"error": "Internal Server Error"}), 500

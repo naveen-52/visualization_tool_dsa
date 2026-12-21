@@ -1,7 +1,9 @@
 import sys
 import os
-from flask import Flask, render_template, send_from_directory, request
+import secrets
+from flask import Flask, render_template, send_from_directory, request, jsonify
 from flask_mail import Mail
+from flask_wtf.csrf import CSRFProtect
 from dotenv import load_dotenv
 
 # Load environment variables from .env before anything else
@@ -20,11 +22,25 @@ from app.routes.contact_routes import contact_bp
 from app.routes.api_routes import api_bp
 
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "dev_key")
+_env = os.environ.get("FLASK_ENV", "development").strip().lower()
+_vercel_env = os.environ.get("VERCEL_ENV", "").strip().lower()
+_explicit_dev = "--dev" in sys.argv
+_is_prod = (_env == "production" or _vercel_env == "production") and not _explicit_dev
+_is_dev = (_env == "development" or _explicit_dev) and not _is_prod
 
-app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0
-app.config['TEMPLATES_AUTO_RELOAD'] = True
+app = Flask(__name__)
+_secret_key = os.environ.get("SECRET_KEY", "").strip()
+if _is_prod and not _secret_key and not os.environ.get("TESTING"):
+    raise RuntimeError("SECRET_KEY environment variable is required when FLASK_ENV=production.")
+app.secret_key = _secret_key or secrets.token_hex(32)
+
+app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0 if _is_dev else 43200
+app.config['TEMPLATES_AUTO_RELOAD'] = _is_dev
+app.config['MAX_CONTENT_LENGTH'] = 2 * 1024 * 1024  # 2 MB request limit
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+app.config['SESSION_COOKIE_SECURE'] = _is_prod
+app.config['WTF_CSRF_TIME_LIMIT'] = 3600
 
 # -- Flask-Mail Configuration (loaded from .env) --------------------------------
 app.config['MAIL_SERVER']   = os.environ.get('MAIL_SERVER',   'smtp.gmail.com')
@@ -38,8 +54,17 @@ app.config['MAIL_DEFAULT_SENDER'] = (
     os.environ.get('MAIL_USERNAME', '')
 )
 
-# Initialise Flask-Mail
+# Initialise Flask-Mail and CSRF protection
 mail = Mail(app)
+csrf = CSRFProtect(app)
+
+
+def _mask_email(addr: str) -> str:
+    if not addr or "@" not in addr:
+        return "(unset)"
+    local, domain = addr.split("@", 1)
+    prefix = local[:2] if len(local) >= 2 else local[:1]
+    return f"{prefix}***@{domain}"
 
 
 # -- Startup SMTP Configuration Validator --------------------------------------
@@ -55,7 +80,7 @@ def _validate_mail_config():
     username = app.config.get("MAIL_USERNAME", "")
     password = app.config.get("MAIL_PASSWORD", "")
     sender   = app.config.get("MAIL_DEFAULT_SENDER", "")
-    admin    = os.environ.get("ADMIN_EMAIL", "24205005@nec.edu.in")
+    admin    = os.environ.get("ADMIN_EMAIL", "").strip()
 
     errors = []
 
@@ -87,10 +112,10 @@ def _validate_mail_config():
     print(f"  MAIL_SERVER         : {app.config.get('MAIL_SERVER')}", flush=True)
     print(f"  MAIL_PORT           : {app.config.get('MAIL_PORT')}", flush=True)
     print(f"  MAIL_USE_TLS        : {app.config.get('MAIL_USE_TLS')}", flush=True)
-    print(f"  MAIL_USERNAME       : {username!r}", flush=True)
-    print(f"  MAIL_PASSWORD       : {'*' * len(password) if password else '(EMPTY)'}", flush=True)
-    print(f"  MAIL_DEFAULT_SENDER : {sender}", flush=True)
-    print(f"  ADMIN_EMAIL         : {admin!r}", flush=True)
+    print(f"  MAIL_USERNAME       : {_mask_email(username)}", flush=True)
+    print(f"  MAIL_PASSWORD       : {'(SET)' if password else '(EMPTY)'}", flush=True)
+    print(f"  MAIL_DEFAULT_SENDER : ('NEC AlgoViz', {_mask_email(username)!r})", flush=True)
+    print(f"  ADMIN_EMAIL         : {_mask_email(admin)}", flush=True)
     print(DASH, flush=True)
 
     if errors:
@@ -112,7 +137,7 @@ def _validate_mail_config():
         print("  [OK] MAIL_USERNAME       : loaded correctly", flush=True)
         print("  [OK] MAIL_PASSWORD       : loaded correctly", flush=True)
         print("  [OK] MAIL_DEFAULT_SENDER : loaded correctly", flush=True)
-        print("  [OK] ADMIN_EMAIL         : 24205005@nec.edu.in", flush=True)
+        print("  [OK] ADMIN_EMAIL         : loaded correctly", flush=True)
         print("  [OK] SMTP config valid -- ready to send emails", flush=True)
 
     print(SEP, flush=True)
@@ -122,12 +147,56 @@ def _validate_mail_config():
 _validate_mail_config()
 
 
+@app.before_request
+def enforce_max_content_length():
+    max_len = app.config.get('MAX_CONTENT_LENGTH')
+    if max_len and request.content_length and request.content_length > max_len:
+        return jsonify({"success": False, "error": "Request payload exceeds 2 MB limit."}), 413
+
+
+@app.errorhandler(413)
+def request_entity_too_large(_err):
+    return jsonify({"success": False, "error": "Request payload exceeds 2 MB limit."}), 413
+
+
+_CSP_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline'; "
+    "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; "
+    "font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com data:; "
+    "img-src 'self' data: blob:; "
+    "connect-src 'self'; "
+    "frame-ancestors 'self';"
+)
+
+
 @app.after_request
-def add_cache_headers(response):
-    """Ensure static assets get cached by browser even during development."""
+def add_security_and_cache_headers(response):
+    """Add defensive HTTP security headers, optional CORS, and static asset cache headers."""
+    response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
+    response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+    response.headers.setdefault('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+    response.headers.setdefault('Content-Security-Policy', _CSP_POLICY)
+    if request.is_secure or request.headers.get('X-Forwarded-Proto', '').lower() == 'https':
+        response.headers.setdefault('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
+
+    allowed_origins = [o.strip() for o in os.environ.get('ALLOWED_ORIGINS', '').split(',') if o.strip()]
+    origin = request.headers.get('Origin', '')
+    if origin and origin in allowed_origins:
+        response.headers['Access-Control-Allow-Origin'] = origin
+        response.headers['Vary'] = 'Origin'
+        response.headers['Access-Control-Allow-Headers'] = 'Content-Type'
+        response.headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
+
     if request.path.startswith('/static/') or request.path.startswith('/image/'):
         response.headers['Cache-Control'] = 'public, max-age=43200'
     return response
+
+
+@app.route('/health')
+def health_check():
+    return jsonify({"status": "ok"}), 200
 
 
 @app.route('/image/<path:filename>')
@@ -145,6 +214,11 @@ app.register_blueprint(mst_bp)
 app.register_blueprint(huffman_bp)
 app.register_blueprint(contact_bp)
 app.register_blueprint(api_bp)
+
+# Exempt stateless JSON APIs and contact JSON endpoint from cookie-based CSRF
+csrf.exempt(api_bp)
+csrf.exempt(contact_bp)
+csrf.exempt(huffman_bp)
 
 
 

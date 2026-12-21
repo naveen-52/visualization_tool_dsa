@@ -382,9 +382,16 @@ function createNodeEl(n) {
     const ch = (n.char === null || n.char === undefined) ? '∗'
              : n.char === ' ' ? '␣' : n.char;
 
-    el.innerHTML =
-        `<div class="nv-char">${ch}</div>` +
-        `<div class="nv-freq">${n.freq}</div>`;
+    const charEl = document.createElement('div');
+    charEl.className = 'nv-char';
+    charEl.textContent = ch;
+
+    const freqEl = document.createElement('div');
+    freqEl.className = 'nv-freq';
+    freqEl.textContent = String(n.freq);
+
+    el.appendChild(charEl);
+    el.appendChild(freqEl);
 
     /* Born invisible at queue-row centre, top-left origin */
     el.style.left      = '0px';

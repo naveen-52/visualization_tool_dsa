@@ -42,10 +42,12 @@ export const ContactModal: React.FC<ContactModalProps> = ({ isOpen, onClose }) =
           message: res.error || 'Failed to send message. Please ensure SMTP is configured in .env'
         });
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const errorMessage =
+        err instanceof Error ? err.message : 'Network error occurred while connecting to the email service.';
       setStatus({
         type: 'error',
-        message: err.message || 'Network error occurred while connecting to the email service.'
+        message: errorMessage
       });
     } finally {
       setLoading(false);

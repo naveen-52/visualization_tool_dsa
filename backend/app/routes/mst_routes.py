@@ -2,21 +2,17 @@ from flask import Blueprint, render_template, request
 import networkx as nx
 
 # 🔥 REQUIRED for server-side rendering
-import matplotlib
-matplotlib.use('Agg')
-
-import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
+from matplotlib.backends.backend_agg import FigureCanvasAgg as FigureCanvas
 import io
 import base64
 
 import numpy as np
-import threading
 
 from app.algorithms.mst import prims_mst, kruskal_mst
-from app.utils.validators import validate_weight_matrix
+from app.utils.validators import MAX_MST_VERTICES, validate_int_param, validate_weight_matrix
 
 mst_bp = Blueprint("mst", __name__)
-_render_lock = threading.Lock()
 
 
 @mst_bp.route("/mst")
@@ -26,9 +22,15 @@ def mst_index():
 
 @mst_bp.route("/mst/matrix", methods=["POST"])
 def mst_matrix():
-
-    num_vertices = int(request.form["num_vertices"])
+    try:
+        num_vertices = validate_int_param(
+            request.form.get("num_vertices"), "num_vertices", min_val=2, max_val=MAX_MST_VERTICES
+        )
+    except ValueError as ve:
+        return str(ve), 400
     algorithm = request.form.get("algorithm", "prim")
+    if algorithm not in ("prim", "kruskal"):
+        algorithm = "prim"
 
     return render_template(
         "mst/matrix.html",
@@ -75,7 +77,8 @@ def _count_edge_crossings(G, pos):
                 crossings += 1
 
     return crossings
-def get_optimal_mst_layout(G):
+
+def get_optimal_mst_layout(G):
     """
     Computes a balanced, aesthetic, and deterministic 2D graph layout.
     - For graphs with n <= 8: Distributes vertices symmetrically around a circular
@@ -285,178 +288,182 @@ def draw_mst_figure(G, step, num_vertices=None, pos=None, label_positions=None, 
     # Adaptive canvas sizing and typography based on vertex count
     if n_count <= 6:
         fig_size = (6.0, 6.0)
-        dpi = 140
+        dpi = 110
         node_size, node_font, edge_font = 800, 11.0, 9.5
         non_mst_w, mst_w = 1.8, 3.8
         pad_edge = 0.22
     elif n_count <= 10:
         fig_size = (7.0, 7.0)
-        dpi = 140
+        dpi = 110
         node_size, node_font, edge_font = 700, 10.5, 9.0
         non_mst_w, mst_w = 1.6, 3.4
         pad_edge = 0.20
     elif n_count <= 16:
         fig_size = (8.5, 8.5)
-        dpi = 140
+        dpi = 110
         node_size, node_font, edge_font = 600, 9.5, 8.5
         non_mst_w, mst_w = 1.4, 3.0
         pad_edge = 0.18
     else:
         fig_size = (10.0, 10.0)
-        dpi = 140
+        dpi = 110
         node_size, node_font, edge_font = 500, 8.5, 7.5
         non_mst_w, mst_w = 1.2, 2.6
         pad_edge = 0.16
 
-    with _render_lock:
-        fig = plt.figure(figsize=fig_size, facecolor="#ffffff", dpi=dpi)
-        plt.margins(0.04)
-        plt.axis('off')
+    fig = Figure(figsize=fig_size, facecolor="#ffffff", dpi=dpi)
+    FigureCanvas(fig)
+    ax = fig.add_subplot(111)
+    ax.margins(0.04)
+    ax.axis('off')
 
-        mst_nodes = set()
-        for u, v, _ in mst_edges:
-            mst_nodes.add(u)
-            mst_nodes.add(v)
+    mst_nodes = set()
+    for u, v, _ in mst_edges:
+        mst_nodes.add(u)
+        mst_nodes.add(v)
 
-        isolated_nodes = set(node for node in G.nodes() if G.degree(node) == 0)
+    isolated_nodes = set(node for node in G.nodes() if G.degree(node) == 0)
 
-        node_colors = []
-        node_border_colors = []
-        node_font_colors = []
+    node_colors = []
+    node_border_colors = []
+    node_font_colors = []
 
-        for node in G.nodes():
-            if node in isolated_nodes:
-                node_colors.append("#f1f5f9")
-                node_border_colors.append("#64748b")
-                node_font_colors.append("#475569")
-            elif node == current_node:
-                node_colors.append("#ef4444")
-                node_border_colors.append("#991b1b")
-                node_font_colors.append("#ffffff")
-            elif node in mst_nodes:
-                node_colors.append("#bbf7d0")
-                node_border_colors.append("#16a34a")
-                node_font_colors.append("#14532d")
-            else:
-                node_colors.append("#93c5fd")
-                node_border_colors.append("#1e3a8a")
-                node_font_colors.append("#0f172a")
+    for node in G.nodes():
+        if node in isolated_nodes:
+            node_colors.append("#f1f5f9")
+            node_border_colors.append("#64748b")
+            node_font_colors.append("#475569")
+        elif node == current_node:
+            node_colors.append("#ef4444")
+            node_border_colors.append("#991b1b")
+            node_font_colors.append("#ffffff")
+        elif node in mst_nodes:
+            node_colors.append("#bbf7d0")
+            node_border_colors.append("#16a34a")
+            node_font_colors.append("#14532d")
+        else:
+            node_colors.append("#93c5fd")
+            node_border_colors.append("#1e3a8a")
+            node_font_colors.append("#0f172a")
 
-        # 1. Draw Non-MST edges (subtle light gray with alpha, clipped at node boundaries)
-        if non_mst_edges:
-            nx.draw_networkx_edges(
-                G, pos,
-                edgelist=non_mst_edges,
-                edge_color="#cbd5e1",
-                width=non_mst_w,
-                alpha=0.75,
-                node_size=node_size
-            )
-
-        # 2. Draw MST edges (bold vibrant green, clipped at node boundaries)
-        if mst_edge_list:
-            nx.draw_networkx_edges(
-                G, pos,
-                edgelist=mst_edge_list,
-                edge_color="#16a34a",
-                width=mst_w,
-                node_size=node_size
-            )
-
-        # 3. Draw Nodes with distinct borders
-        nx.draw_networkx_nodes(
+    # 1. Draw Non-MST edges (subtle light gray with alpha, clipped at node boundaries)
+    if non_mst_edges:
+        nx.draw_networkx_edges(
             G, pos,
-            node_color=node_colors,
-            node_size=node_size,
-            edgecolors=node_border_colors,
-            linewidths=2.0
+            ax=ax,
+            edgelist=non_mst_edges,
+            edge_color="#cbd5e1",
+            width=non_mst_w,
+            alpha=0.75,
+            node_size=node_size
         )
 
-        # 4. Draw Vertex labels centered on nodes
-        ax = plt.gca()
-        for i, node in enumerate(G.nodes()):
-            nx_pos = pos[node]
+    # 2. Draw MST edges (bold vibrant green, clipped at node boundaries)
+    if mst_edge_list:
+        nx.draw_networkx_edges(
+            G, pos,
+            ax=ax,
+            edgelist=mst_edge_list,
+            edge_color="#16a34a",
+            width=mst_w,
+            node_size=node_size
+        )
+
+    # 3. Draw Nodes with distinct borders
+    nx.draw_networkx_nodes(
+        G, pos,
+        ax=ax,
+        node_color=node_colors,
+        node_size=node_size,
+        edgecolors=node_border_colors,
+        linewidths=2.0
+    )
+
+    # 4. Draw Vertex labels centered on nodes
+    for i, node in enumerate(G.nodes()):
+        nx_pos = pos[node]
+        ax.text(
+            nx_pos[0], nx_pos[1], str(node),
+            fontsize=node_font,
+            fontweight="bold",
+            ha="center",
+            va="center",
+            color=node_font_colors[i],
+            zorder=10
+        )
+
+        # For isolated nodes, add a clear badge below to avoid confusion
+        if node in isolated_nodes:
             ax.text(
-                nx_pos[0], nx_pos[1], str(node),
-                fontsize=node_font,
+                nx_pos[0], nx_pos[1] - (0.16 if n_count <= 8 else 0.12),
+                "deg: 0",
+                fontsize=edge_font - 1.5,
                 fontweight="bold",
                 ha="center",
-                va="center",
-                color=node_font_colors[i],
+                va="top",
+                color="#64748b",
+                bbox=dict(
+                    boxstyle="round,pad=0.15",
+                    facecolor="#f8fafc",
+                    edgecolor="#cbd5e1",
+                    linewidth=0.8,
+                    alpha=0.95
+                ),
                 zorder=10
             )
 
-            # For isolated nodes, add a clear badge below to avoid confusion
-            if node in isolated_nodes:
-                ax.text(
-                    nx_pos[0], nx_pos[1] - (0.16 if n_count <= 8 else 0.12),
-                    "deg: 0",
-                    fontsize=edge_font - 1.5,
-                    fontweight="bold",
-                    ha="center",
-                    va="top",
-                    color="#64748b",
-                    bbox=dict(
-                        boxstyle="round,pad=0.15",
-                        facecolor="#f8fafc",
-                        edgecolor="#cbd5e1",
-                        linewidth=0.8,
-                        alpha=0.95
-                    ),
-                    zorder=10
-                )
+    # 5. Non-MST edge weight labels (clean white badge)
+    for u, v in non_mst_edges:
+        pair = (min(u, v), max(u, v))
+        if pair in label_positions and G.has_edge(u, v):
+            x, y = label_positions[pair]
+            w = G[u][v].get("weight", "")
+            ax.text(
+                x, y, str(w),
+                fontsize=edge_font,
+                fontweight="bold",
+                ha="center",
+                va="center",
+                color="#475569",
+                bbox=dict(
+                    boxstyle=f"round,pad={pad_edge}",
+                    facecolor="#ffffff",
+                    edgecolor="#cbd5e1",
+                    linewidth=1.0,
+                    alpha=0.96
+                ),
+                zorder=5
+            )
 
-        # 5. Non-MST edge weight labels (clean white badge)
-        for u, v in non_mst_edges:
-            pair = (min(u, v), max(u, v))
-            if pair in label_positions and G.has_edge(u, v):
-                x, y = label_positions[pair]
-                w = G[u][v].get("weight", "")
-                ax.text(
-                    x, y, str(w),
-                    fontsize=edge_font,
-                    fontweight="bold",
-                    ha="center",
-                    va="center",
-                    color="#475569",
-                    bbox=dict(
-                        boxstyle=f"round,pad={pad_edge}",
-                        facecolor="#ffffff",
-                        edgecolor="#cbd5e1",
-                        linewidth=1.0,
-                        alpha=0.96
-                    ),
-                    zorder=5
-                )
+    # 6. MST edge weight labels (crisp green badge)
+    for u, v, w in mst_edges:
+        pair = (min(u, v), max(u, v))
+        if pair in label_positions:
+            x, y = label_positions[pair]
+            ax.text(
+                x, y, str(w),
+                fontsize=edge_font + 0.5,
+                fontweight="bold",
+                ha="center",
+                va="center",
+                color="#15803d",
+                bbox=dict(
+                    boxstyle=f"round,pad={pad_edge + 0.04}",
+                    facecolor="#dcfce7",
+                    edgecolor="#16a34a",
+                    linewidth=1.4,
+                    alpha=0.98
+                ),
+                zorder=7
+            )
 
-        # 6. MST edge weight labels (crisp green badge)
-        for u, v, w in mst_edges:
-            pair = (min(u, v), max(u, v))
-            if pair in label_positions:
-                x, y = label_positions[pair]
-                ax.text(
-                    x, y, str(w),
-                    fontsize=edge_font + 0.5,
-                    fontweight="bold",
-                    ha="center",
-                    va="center",
-                    color="#15803d",
-                    bbox=dict(
-                        boxstyle=f"round,pad={pad_edge + 0.04}",
-                        facecolor="#dcfce7",
-                        edgecolor="#16a34a",
-                        linewidth=1.4,
-                        alpha=0.98
-                    ),
-                    zorder=7
-                )
-
-        img = io.BytesIO()
-        plt.savefig(img, format="png", bbox_inches='tight', dpi=dpi, facecolor='#ffffff')
-        plt.close()
-
-    img.seek(0)
-    raw_b64 = base64.b64encode(img.read()).decode('utf-8')
+    try:
+        with io.BytesIO() as img:
+            fig.savefig(img, format="png", bbox_inches='tight', dpi=dpi, facecolor='#ffffff')
+            img.seek(0)
+            raw_b64 = base64.b64encode(img.read()).decode('utf-8')
+    finally:
+        fig.clf()
     if as_data_url:
         return f"data:image/png;base64,{raw_b64}"
     return raw_b64
@@ -468,21 +475,25 @@ def generate_graph_image(G, step, pos=None, label_positions=None):
 
 @mst_bp.route("/mst/calculate", methods=["POST"])
 def mst_calculate():
+    try:
+        num_vertices = validate_int_param(
+            request.form.get("num_vertices"), "num_vertices", min_val=2, max_val=MAX_MST_VERTICES
+        )
+        algorithm = request.form.get("algorithm", "prim")
+        if algorithm not in ("prim", "kruskal"):
+            raise ValueError("Invalid algorithm.")
 
-    num_vertices = int(request.form.get("num_vertices", 0))
-    algorithm = request.form.get("algorithm", "prim")
+        matrix = []
+        for i in range(num_vertices):
+            row = []
+            for j in range(num_vertices):
+                value = request.form.get(f"cell_{i}_{j}")
+                row.append(validate_int_param(value, f"cell_{i}_{j}") if value else 0)
+            matrix.append(row)
 
-    matrix = []
-
-    for i in range(num_vertices):
-        row = []
-        for j in range(num_vertices):
-            value = request.form.get(f"cell_{i}_{j}")
-            row.append(int(value) if value else 0)
-
-        matrix.append(row)
-
-    validate_weight_matrix(matrix)
+        validate_weight_matrix(matrix)
+    except ValueError as ve:
+        return str(ve), 400
 
     if algorithm == "kruskal":
         mst_edges, total_weight, steps = kruskal_mst(num_vertices, matrix)

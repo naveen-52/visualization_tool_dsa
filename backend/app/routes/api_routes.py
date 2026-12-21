@@ -5,9 +5,8 @@ import threading
 import hashlib
 import json
 from collections import OrderedDict
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
+from matplotlib.backends.backend_agg import FigureCanvasAgg as FigureCanvas
 import networkx as nx
 from flask import Blueprint, request, jsonify
 
@@ -21,11 +20,27 @@ from app.algorithms.graph_coloring import (
 from app.algorithms.mst import prims_mst, kruskal_mst
 from app.routes.mst_routes import get_optimal_mst_layout, compute_smart_edge_label_positions, draw_mst_figure
 from app.services.huffman_service import process_encode, process_decode
+from app.utils.validators import (
+    MAX_GRAPH_VERTICES,
+    MAX_MST_VERTICES,
+    validate_graph_matrix,
+    validate_int_param,
+)
+from app.utils.rate_limit import rate_limit
 
 api_bp = Blueprint("api", __name__, url_prefix="/api")
 
-# Concurrency thread-lock for Matplotlib figure creation (prevents state race conditions across threads)
-_render_lock = threading.Lock()
+
+def _render_figure_b64(fig: Figure, dpi: int = 120) -> str:
+    """Thread-safe PNG rendering using FigureCanvasAgg without global pyplot state."""
+    try:
+        FigureCanvas(fig)
+        with io.BytesIO() as buf:
+            fig.savefig(buf, format="png", bbox_inches="tight", dpi=dpi, facecolor="#ffffff")
+            buf.seek(0)
+            return f"data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}"
+    finally:
+        fig.clf()
 
 # Thread-safe in-memory LRU Cache for algorithm computations (serves repeated runs in <1ms)
 class LRUCache:
@@ -53,7 +68,7 @@ class LRUCache:
             if len(self.cache) > self.capacity:
                 self.cache.popitem(last=False)
 
-_api_cache = LRUCache(capacity=500)
+_api_cache = LRUCache(capacity=200)
 
 def _hash_payload(obj):
     try:
@@ -113,7 +128,13 @@ def _get_labels(num_vertices):
     return None
 
 
+@api_bp.route("/health", methods=["GET"])
+def api_health():
+    return jsonify({"status": "ok"}), 200
+
+
 @api_bp.route("/graph/generate", methods=["POST"])
+@rate_limit("api", 1200, "RATE_LIMIT_API_RPM")
 def api_graph_generate():
     try:
         data = request.get_json(silent=True) or {}
@@ -122,11 +143,13 @@ def api_graph_generate():
         if cached:
             return jsonify(cached)
 
-        num_vertices = int(data.get("num_vertices", 0))
+        num_vertices = validate_int_param(
+            data.get("num_vertices", 0), "num_vertices", min_val=2, max_val=MAX_GRAPH_VERTICES
+        )
         matrix = data.get("matrix", [])
-
-        if num_vertices < 2 or not matrix or len(matrix) != num_vertices:
-            return jsonify({"success": False, "error": "Invalid matrix or vertex count"}), 400
+        n_rows = validate_graph_matrix(matrix, min_vertices=2, max_vertices=MAX_GRAPH_VERTICES)
+        if n_rows != num_vertices:
+            return jsonify({"success": False, "error": "Matrix dimensions do not match num_vertices"}), 400
 
         G = build_graph_from_matrix(matrix)
         if G.number_of_edges() == 0:
@@ -135,34 +158,28 @@ def api_graph_generate():
         labels = _get_labels(num_vertices)
         pos = _get_layout(G, num_vertices)
 
-        with _render_lock:
-            plt.figure(figsize=(7, 7), facecolor='#ffffff')
-            plt.axis('off')
-            plt.margins(0.15)
+        fig = Figure(figsize=(7, 7), facecolor='#ffffff')
+        ax = fig.add_subplot(111)
+        ax.axis('off')
+        ax.margins(0.15)
 
-            nx.draw_networkx_nodes(
-                G, pos,
-                node_color="#3b82f6",
-                node_size=700 if num_vertices <= 30 else 300,
-                edgecolors="#1e293b",
-                linewidths=1.5
-            )
+        nx.draw_networkx_nodes(
+            G, pos, ax=ax,
+            node_color="#3b82f6",
+            node_size=700 if num_vertices <= 30 else 300,
+            edgecolors="#1e293b",
+            linewidths=1.5
+        )
+        nx.draw_networkx_edges(
+            G, pos, ax=ax,
+            edge_color="#334155",
+            width=1.5,
+            alpha=0.85
+        )
+        if labels and num_vertices <= 40:
+            nx.draw_networkx_labels(G, pos, labels, ax=ax, font_size=10, font_weight="bold", font_color="#ffffff")
 
-            nx.draw_networkx_edges(
-                G, pos,
-                edge_color="#334155",
-                width=1.5,
-                alpha=0.85
-            )
-
-            if labels and num_vertices <= 40:
-                nx.draw_networkx_labels(G, pos, labels, font_size=10, font_weight="bold", font_color="#ffffff")
-
-            buf = io.BytesIO()
-            plt.savefig(buf, format="png", bbox_inches="tight", dpi=120)
-            plt.close()
-            buf.seek(0)
-            graph_url = f"data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}"
+        graph_url = _render_figure_b64(fig, dpi=120)
 
         res = {
             "success": True,
@@ -172,13 +189,14 @@ def api_graph_generate():
         }
         _api_cache.set(cache_key, res)
         return jsonify(res)
-    except Exception as e:
-        with _render_lock:
-            plt.close()
-        return jsonify({"success": False, "error": str(e)}), 500
+    except ValueError as ve:
+        return jsonify({"success": False, "error": str(ve)}), 400
+    except Exception:
+        return jsonify({"success": False, "error": "Internal server error"}), 500
 
 
 @api_bp.route("/graph/color", methods=["POST"])
+@rate_limit("api", 1200, "RATE_LIMIT_API_RPM")
 def api_graph_color():
     try:
         data = request.get_json(silent=True) or {}
@@ -188,10 +206,7 @@ def api_graph_color():
             return jsonify(cached)
 
         matrix = data.get("matrix", [])
-        num_vertices = len(matrix)
-
-        if num_vertices < 2:
-            return jsonify({"success": False, "error": "Invalid matrix provided"}), 400
+        num_vertices = validate_graph_matrix(matrix, min_vertices=2, max_vertices=MAX_GRAPH_VERTICES)
 
         G = build_graph_from_matrix(matrix)
         if G.number_of_edges() == 0:
@@ -203,45 +218,37 @@ def api_graph_color():
         base_coloring = welsh_powell_vertex_coloring(G)
         chromatic_number = max(base_coloring.values()) + 1 if base_coloring else 0
 
-        # Calculate minimal colorings count if small
         if num_vertices <= 15:
             total_colorings, truncated_flag = count_min_colorings(G, chromatic_number, limit=5000)
         else:
             total_colorings, truncated_flag = 0, True
 
-        with _render_lock:
-            plt.figure(figsize=(7, 7), facecolor='#ffffff')
-            plt.axis('off')
-            plt.margins(0.15)
+        fig = Figure(figsize=(7, 7), facecolor='#ffffff')
+        ax = fig.add_subplot(111)
+        ax.axis('off')
+        ax.margins(0.15)
 
-            node_colors = [
-                VERTEX_PALETTE[base_coloring.get(n, 0) % len(VERTEX_PALETTE)]
-                for n in G.nodes()
-            ]
+        node_colors = [
+            VERTEX_PALETTE[base_coloring.get(n, 0) % len(VERTEX_PALETTE)]
+            for n in G.nodes()
+        ]
+        nx.draw_networkx_nodes(
+            G, pos, ax=ax,
+            node_color=node_colors,
+            node_size=800 if num_vertices <= 30 else 350,
+            edgecolors="#0f172a",
+            linewidths=1.5
+        )
+        nx.draw_networkx_edges(
+            G, pos, ax=ax,
+            edge_color="#334155",
+            width=1.5,
+            alpha=0.85
+        )
+        if labels and num_vertices <= 40:
+            nx.draw_networkx_labels(G, pos, labels, ax=ax, font_size=10, font_weight="bold", font_color="#ffffff")
 
-            nx.draw_networkx_nodes(
-                G, pos,
-                node_color=node_colors,
-                node_size=800 if num_vertices <= 30 else 350,
-                edgecolors="#0f172a",
-                linewidths=1.5
-            )
-
-            nx.draw_networkx_edges(
-                G, pos,
-                edge_color="#334155",
-                width=1.5,
-                alpha=0.85
-            )
-
-            if labels and num_vertices <= 40:
-                nx.draw_networkx_labels(G, pos, labels, font_size=10, font_weight="bold", font_color="#ffffff")
-
-            buf = io.BytesIO()
-            plt.savefig(buf, format="png", bbox_inches="tight", dpi=120)
-            plt.close()
-            buf.seek(0)
-            graph_url = f"data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}"
+        graph_url = _render_figure_b64(fig, dpi=120)
 
         res = {
             "success": True,
@@ -253,13 +260,14 @@ def api_graph_color():
         }
         _api_cache.set(cache_key, res)
         return jsonify(res)
-    except Exception as e:
-        with _render_lock:
-            plt.close()
-        return jsonify({"success": False, "error": str(e)}), 500
+    except ValueError as ve:
+        return jsonify({"success": False, "error": str(ve)}), 400
+    except Exception:
+        return jsonify({"success": False, "error": "Internal server error"}), 500
 
 
 @api_bp.route("/graph/edge-color", methods=["POST"])
+@rate_limit("api", 1200, "RATE_LIMIT_API_RPM")
 def api_graph_edge_color():
     try:
         data = request.get_json(silent=True) or {}
@@ -269,10 +277,7 @@ def api_graph_edge_color():
             return jsonify(cached)
 
         matrix = data.get("matrix", [])
-        num_vertices = len(matrix)
-
-        if num_vertices < 2:
-            return jsonify({"success": False, "error": "Invalid matrix provided"}), 400
+        num_vertices = validate_graph_matrix(matrix, min_vertices=2, max_vertices=MAX_GRAPH_VERTICES)
 
         G = build_graph_from_matrix(matrix)
         if G.number_of_edges() == 0:
@@ -284,41 +289,34 @@ def api_graph_edge_color():
         edge_coloring = greedy_edge_coloring(G)
         chromatic_index = max(edge_coloring.values()) + 1 if edge_coloring else 0
 
-        with _render_lock:
-            plt.figure(figsize=(7, 7), facecolor='#ffffff')
-            plt.axis('off')
-            plt.margins(0.15)
+        fig = Figure(figsize=(7, 7), facecolor='#ffffff')
+        ax = fig.add_subplot(111)
+        ax.axis('off')
+        ax.margins(0.15)
 
-            nx.draw_networkx_nodes(
-                G, pos,
-                node_color="#e2e8f0",
-                node_size=700 if num_vertices <= 30 else 300,
-                edgecolors="#0f172a",
-                linewidths=1.5
-            )
+        nx.draw_networkx_nodes(
+            G, pos, ax=ax,
+            node_color="#e2e8f0",
+            node_size=700 if num_vertices <= 30 else 300,
+            edgecolors="#0f172a",
+            linewidths=1.5
+        )
+        edges = list(G.edges())
+        edge_colors = [
+            EDGE_PALETTE[edge_coloring.get(e, 0) % len(EDGE_PALETTE)]
+            for e in edges
+        ]
+        nx.draw_networkx_edges(
+            G, pos, ax=ax,
+            edgelist=edges,
+            edge_color=edge_colors,
+            width=2.5,
+            alpha=0.9
+        )
+        if labels and num_vertices <= 40:
+            nx.draw_networkx_labels(G, pos, labels, ax=ax, font_size=10, font_weight="bold", font_color="#0f172a")
 
-            edges = list(G.edges())
-            edge_colors = [
-                EDGE_PALETTE[edge_coloring.get(e, 0) % len(EDGE_PALETTE)]
-                for e in edges
-            ]
-
-            nx.draw_networkx_edges(
-                G, pos,
-                edgelist=edges,
-                edge_color=edge_colors,
-                width=2.5,
-                alpha=0.9
-            )
-
-            if labels and num_vertices <= 40:
-                nx.draw_networkx_labels(G, pos, labels, font_size=10, font_weight="bold", font_color="#0f172a")
-
-            buf = io.BytesIO()
-            plt.savefig(buf, format="png", bbox_inches="tight", dpi=120)
-            plt.close()
-            buf.seek(0)
-            graph_url = f"data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}"
+        graph_url = _render_figure_b64(fig, dpi=120)
 
         res = {
             "success": True,
@@ -331,13 +329,14 @@ def api_graph_edge_color():
         }
         _api_cache.set(cache_key, res)
         return jsonify(res)
-    except Exception as e:
-        with _render_lock:
-            plt.close()
-        return jsonify({"success": False, "error": str(e)}), 500
+    except ValueError as ve:
+        return jsonify({"success": False, "error": str(ve)}), 400
+    except Exception:
+        return jsonify({"success": False, "error": "Internal server error"}), 500
 
 
 @api_bp.route("/graph/all-colorings", methods=["POST"])
+@rate_limit("api", 1200, "RATE_LIMIT_API_RPM")
 def api_graph_all_colorings():
     try:
         data = request.get_json(silent=True) or {}
@@ -347,7 +346,7 @@ def api_graph_all_colorings():
             return jsonify(cached)
 
         matrix = data.get("matrix", [])
-        num_vertices = len(matrix)
+        num_vertices = validate_graph_matrix(matrix, min_vertices=2, max_vertices=MAX_GRAPH_VERTICES)
 
         G = build_graph_from_matrix(matrix)
         if G.number_of_edges() == 0:
@@ -364,41 +363,37 @@ def api_graph_all_colorings():
         max_attempts = 10 if num_vertices > 50 else 100
         max_colorings = 12
 
-        with _render_lock:
-            for _ in range(max_attempts):
-                nodes = base_nodes[:]
-                random.shuffle(nodes)
-                coloring = greedy_coloring_with_order(G, nodes)
-                if max(coloring.values()) + 1 != chromatic_number:
-                    continue
-                signature = tuple(coloring[n] for n in sorted(coloring))
-                if signature in seen:
-                    continue
-                seen.add(signature)
+        for _ in range(max_attempts):
+            nodes = base_nodes[:]
+            random.shuffle(nodes)
+            coloring = greedy_coloring_with_order(G, nodes)
+            if max(coloring.values()) + 1 != chromatic_number:
+                continue
+            signature = tuple(coloring[n] for n in sorted(coloring))
+            if signature in seen:
+                continue
+            seen.add(signature)
 
-                plt.figure(figsize=(5, 5), facecolor='#ffffff')
-                plt.axis('off')
-                plt.margins(0.15)
-                node_colors = [
-                    VERTEX_PALETTE[coloring[n] % len(VERTEX_PALETTE)]
-                    for n in G.nodes()
-                ]
-                nx.draw_networkx_nodes(G, pos, node_color=node_colors, node_size=500, edgecolors="#0f172a")
-                nx.draw_networkx_edges(G, pos, edge_color="#334155", width=1.2, alpha=0.8)
-                if labels and num_vertices <= 40:
-                    nx.draw_networkx_labels(G, pos, labels, font_size=8, font_weight="bold", font_color="#ffffff")
+            fig = Figure(figsize=(5, 5), facecolor='#ffffff')
+            ax = fig.add_subplot(111)
+            ax.axis('off')
+            ax.margins(0.15)
+            node_colors = [
+                VERTEX_PALETTE[coloring[n] % len(VERTEX_PALETTE)]
+                for n in G.nodes()
+            ]
+            nx.draw_networkx_nodes(G, pos, ax=ax, node_color=node_colors, node_size=500, edgecolors="#0f172a")
+            nx.draw_networkx_edges(G, pos, ax=ax, edge_color="#334155", width=1.2, alpha=0.8)
+            if labels and num_vertices <= 40:
+                nx.draw_networkx_labels(G, pos, labels, ax=ax, font_size=8, font_weight="bold", font_color="#ffffff")
 
-                buf = io.BytesIO()
-                plt.savefig(buf, format="png", bbox_inches="tight", dpi=100)
-                plt.close()
-                buf.seek(0)
-                graphs.append({
-                    "coloring": {str(k): v for k, v in coloring.items()},
-                    "image": f"data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}"
-                })
+            graphs.append({
+                "coloring": {str(k): v for k, v in coloring.items()},
+                "image": _render_figure_b64(fig, dpi=100)
+            })
 
-                if len(graphs) >= max_colorings:
-                    break
+            if len(graphs) >= max_colorings:
+                break
 
         res = {
             "success": True,
@@ -407,10 +402,10 @@ def api_graph_all_colorings():
         }
         _api_cache.set(cache_key, res)
         return jsonify(res)
-    except Exception as e:
-        with _render_lock:
-            plt.close()
-        return jsonify({"success": False, "error": str(e)}), 500
+    except ValueError as ve:
+        return jsonify({"success": False, "error": str(ve)}), 400
+    except Exception:
+        return jsonify({"success": False, "error": "Internal server error"}), 500
 
 
 @api_bp.route("/graph/validate-manual", methods=["POST"])
@@ -467,6 +462,7 @@ def _draw_mst_step(G, step, num_vertices, pos=None, label_positions=None):
 
 
 @api_bp.route("/mst/run", methods=["POST"])
+@rate_limit("api", 1200, "RATE_LIMIT_API_RPM")
 def api_mst_run():
     try:
         data = request.get_json(silent=True) or {}
@@ -475,12 +471,16 @@ def api_mst_run():
         if cached:
             return jsonify(cached)
 
-        num_vertices = int(data.get("num_vertices", 0))
+        num_vertices = validate_int_param(
+            data.get("num_vertices", 0), "num_vertices", min_val=2, max_val=MAX_MST_VERTICES
+        )
         matrix = data.get("matrix", [])
+        n_rows = validate_graph_matrix(matrix, min_vertices=2, max_vertices=MAX_MST_VERTICES)
+        if n_rows != num_vertices:
+            return jsonify({"success": False, "error": "Matrix dimensions do not match num_vertices"}), 400
         algorithm = data.get("algorithm", "prim")
-
-        if num_vertices < 2 or not matrix:
-            return jsonify({"success": False, "error": "Invalid matrix provided"}), 400
+        if algorithm not in ("prim", "kruskal"):
+            return jsonify({"success": False, "error": "Invalid algorithm: expected 'prim' or 'kruskal'"}), 400
 
         G = _build_mst_graph(matrix)
         if len(G.edges()) == 0:
@@ -520,16 +520,17 @@ def api_mst_run():
         }
         _api_cache.set(cache_key, res)
         return jsonify(res)
-    except Exception as e:
-        with _render_lock:
-            plt.close()
-        return jsonify({"success": False, "error": str(e)}), 500
+    except ValueError as ve:
+        return jsonify({"success": False, "error": str(ve)}), 400
+    except Exception:
+        return jsonify({"success": False, "error": "Internal server error"}), 500
 
 
 # ==============================================================================
 # 4. HUFFMAN CODING API
 # ==============================================================================
 @api_bp.route("/huffman/encode", methods=["POST"])
+@rate_limit("api", 1200, "RATE_LIMIT_API_RPM")
 def api_huffman_encode():
     try:
         data = request.get_json(silent=True) or {}
@@ -539,19 +540,22 @@ def api_huffman_encode():
             return jsonify(cached)
 
         text = data.get("text", "")
-        if not text:
-            return jsonify({"success": False, "error": "Text cannot be empty"}), 400
+        if not isinstance(text, str) or not text:
+            return jsonify({"success": False, "error": "Text must be a non-empty string"}), 400
 
-        include_steps = data.get("include_steps", True)
+        include_steps = bool(data.get("include_steps", True))
         result = process_encode(text, include_steps=include_steps)
         res = {"success": True, **result}
         _api_cache.set(cache_key, res)
         return jsonify(res)
-    except Exception as e:
-        return jsonify({"success": False, "error": str(e)}), 500
+    except ValueError as ve:
+        return jsonify({"success": False, "error": str(ve)}), 400
+    except Exception:
+        return jsonify({"success": False, "error": "Internal server error"}), 500
 
 
 @api_bp.route("/huffman/decode", methods=["POST"])
+@rate_limit("api", 1200, "RATE_LIMIT_API_RPM")
 def api_huffman_decode():
     try:
         data = request.get_json(silent=True) or {}
@@ -563,12 +567,14 @@ def api_huffman_decode():
         encoded = data.get("encoded", "")
         codes = data.get("codes", {})
 
-        if not encoded or not codes:
+        if not isinstance(encoded, str) or not isinstance(codes, dict) or not encoded or not codes:
             return jsonify({"success": False, "error": "Both encoded string and code map are required"}), 400
 
         result = process_decode(encoded, codes)
         res = {"success": True, **result}
         _api_cache.set(cache_key, res)
         return jsonify(res)
-    except Exception as e:
-        return jsonify({"success": False, "error": str(e)}), 500
+    except ValueError as ve:
+        return jsonify({"success": False, "error": str(ve)}), 400
+    except Exception:
+        return jsonify({"success": False, "error": "Internal server error"}), 500

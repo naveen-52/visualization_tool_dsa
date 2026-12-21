@@ -76,6 +76,28 @@ export interface MSTRunResponse {
   error?: string;
 }
 
+export interface HuffmanTreeNode {
+  id: string;
+  char: string | null;
+  freq: number;
+  value: number;
+  left: HuffmanTreeNode | null;
+  right: HuffmanTreeNode | null;
+}
+
+export interface HuffmanQueueItem {
+  id: string;
+  char: string | null;
+  freq: number;
+}
+
+export interface HuffmanStep {
+  action: 'init' | 'select' | 'merge' | 'insert';
+  queue: HuffmanQueueItem[];
+  selected?: HuffmanQueueItem[];
+  result?: HuffmanQueueItem | Record<string, never>;
+}
+
 export interface HuffmanEncodeResponse {
   success: boolean;
   encoded?: string;
@@ -84,8 +106,8 @@ export interface HuffmanEncodeResponse {
   original_bits?: number;
   compressed_bits?: number;
   compression_ratio?: number;
-  tree?: any;
-  steps?: any[];
+  tree?: HuffmanTreeNode | Record<string, never>;
+  steps?: HuffmanStep[];
   error?: string;
 }
 

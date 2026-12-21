@@ -36,8 +36,14 @@ class TestAlgoVizComplete(unittest.TestCase):
         self.assertIn(b"<div id=\"root\"></div>", res.data)
 
     def test_05_react_assets(self):
-        res = self.client.get("/assets/index-Ck44GkJU.css")
-        self.assertEqual(res.status_code, 200)
+        assets_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "frontend", "dist", "assets"))
+        if not os.path.exists(assets_dir):
+            assets_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "dist", "assets"))
+        asset_files = [f for f in os.listdir(assets_dir) if f.endswith((".css", ".js"))]
+        self.assertTrue(len(asset_files) > 0, "No built CSS/JS assets found in dist/assets")
+        for asset in asset_files:
+            res = self.client.get(f"/assets/{asset}")
+            self.assertEqual(res.status_code, 200, f"Asset /assets/{asset} failed")
 
     def test_06_jinja_module_routes(self):
         for route in ["/graph", "/mst", "/huffman"]:
@@ -247,6 +253,43 @@ class TestAlgoVizComplete(unittest.TestCase):
             "algorithm": "prim"
         })
         self.assertEqual(res.status_code, 400)
+
+    # --------------------------------------------------------------------------
+    # 7. Security, Validation & Health Check Regression Tests
+    # --------------------------------------------------------------------------
+    def test_21_health_endpoints(self):
+        for path in ("/health", "/api/health"):
+            res = self.client.get(path)
+            self.assertEqual(res.status_code, 200)
+            self.assertEqual(res.get_json().get("status"), "ok")
+
+    def test_22_security_headers(self):
+        res = self.client.get("/api/health")
+        self.assertEqual(res.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(res.headers.get("X-Frame-Options"), "SAMEORIGIN")
+        self.assertEqual(res.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin")
+
+    def test_23_invalid_types_return_400(self):
+        res1 = self.client.post("/api/graph/generate", json={"num_vertices": "abc", "matrix": [[0, 1], [1, 0]]})
+        self.assertEqual(res1.status_code, 400)
+        res2 = self.client.post("/api/huffman/encode", json={"text": 12345})
+        self.assertEqual(res2.status_code, 400)
+        res3 = self.client.post("/api/mst/run", json={"num_vertices": 2, "matrix": [[0, 1], [1, 0]], "algorithm": "invalid"})
+        self.assertEqual(res3.status_code, 400)
+
+    def test_24_oversized_graph_rejected(self):
+        big_matrix = [[0] * 65 for _ in range(65)]
+        res = self.client.post("/api/graph/color", json={"matrix": big_matrix})
+        self.assertEqual(res.status_code, 400)
+
+    def test_25_contact_validation(self):
+        res = self.client.post("/contact", json={
+            "name": "Test",
+            "email": "bad\nheader@example.com",
+            "subject": "Hi",
+            "message": "Hello"
+        })
+        self.assertEqual(res.status_code, 422)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

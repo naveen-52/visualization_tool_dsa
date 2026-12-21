@@ -65,6 +65,7 @@
         </div>
 
         <form action="/mst/matrix" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="form-group" style="max-width: 320px; margin-bottom: 20px;">
                 <label class="form-label">Number of Vertices</label>
                 <input type="number" name="num_vertices" class="form-input" min="2" max="50" required placeholder="Enter number of vertices (2 ≤ n ≤ 50)">

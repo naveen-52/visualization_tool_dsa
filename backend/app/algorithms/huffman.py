@@ -155,24 +155,44 @@ def build_huffman(text, include_steps=True):
 def decode_huffman(encoded_text, codes):
     """
     Decodes an encoded binary string back to its original text using the provided codes mapping.
+    Raises ValueError on invalid characters or incomplete/malformed bitstreams.
     """
-    if not encoded_text or not codes:
+    if not isinstance(encoded_text, str) or not isinstance(codes, dict):
+        raise ValueError("Invalid decode input types.")
+    if encoded_text == "" and not codes:
         return ""
+    if not codes:
+        raise ValueError("Codes mapping cannot be empty when decoding a bitstream.")
+    if encoded_text == "":
+        raise ValueError("Encoded bitstream cannot be empty.")
 
     # Invert the mapping: binary -> character
     reverse_codes = {v: k for k, v in codes.items()}
 
-    # Strip whitespace/line breaks from bitstream
-    clean_encoded = "".join(c for c in encoded_text if c in ("0", "1"))
+    # Validate allowed characters (only '0', '1', and whitespace)
+    clean_chars = []
+    for c in encoded_text:
+        if c in ("0", "1"):
+            clean_chars.append(c)
+        elif c in (" ", "\n", "\r", "\t"):
+            continue
+        else:
+            raise ValueError("Encoded bitstream must contain only '0' and '1'.")
 
-    decoded_text = ""
+    if not clean_chars:
+        raise ValueError("Encoded bitstream cannot be empty.")
+
+    decoded_chars = []
     current_bits = ""
 
     # Reconstruct exactly the original string
-    for bit in clean_encoded:
+    for bit in clean_chars:
         current_bits += bit
         if current_bits in reverse_codes:
-            decoded_text += reverse_codes[current_bits]
+            decoded_chars.append(reverse_codes[current_bits])
             current_bits = ""
 
-    return decoded_text
+    if current_bits:
+        raise ValueError("Malformed or incomplete Huffman bitstream.")
+
+    return "".join(decoded_chars)

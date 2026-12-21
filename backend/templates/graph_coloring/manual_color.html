@@ -27,6 +27,7 @@
     </div>
 
     <form action="/graph-coloring/manual-process" method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
         <input type="hidden" name="num_vertices" value="{{ num_vertices }}">
 

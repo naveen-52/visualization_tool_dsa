@@ -1,16 +1,14 @@
 from flask import Blueprint, render_template, request, session
 import networkx as nx
+from matplotlib.figure import Figure
+from matplotlib.backends.backend_agg import FigureCanvasAgg as FigureCanvas
 
-import matplotlib
-matplotlib.use("Agg")
-
-import matplotlib.pyplot as plt
 import io
 import base64
 import random
-import itertools
 
 from app.services.graph_builder import build_graph_from_matrix
+from app.utils.validators import MAX_GRAPH_VERTICES, validate_int_param
 
 from app.algorithms.graph_coloring import (
     welsh_powell_vertex_coloring,
@@ -49,8 +47,12 @@ def graph_coloring_index():
 
 @graph_bp.route("/graph-coloring/matrix", methods=["POST"])
 def graph_coloring_matrix():
-
-    num_vertices = int(request.form["num_vertices"])
+    try:
+        num_vertices = validate_int_param(
+            request.form.get("num_vertices"), "num_vertices", min_val=2, max_val=MAX_GRAPH_VERTICES
+        )
+    except ValueError as ve:
+        return str(ve), 400
 
     return render_template(
         "graph_coloring/matrix.html",
@@ -61,13 +63,16 @@ def graph_coloring_matrix():
 # ---------------- GRAPH VISUALIZATION ----------------
 @graph_bp.route("/graph-coloring/visualize", methods=["POST"])
 def graph_coloring_visualize():
-
-    num_vertices = int(request.form["num_vertices"])
-
-    matrix = [
-        [int(request.form[f"cell_{i}_{j}"]) for j in range(num_vertices)]
-        for i in range(num_vertices)
-    ]
+    try:
+        num_vertices = validate_int_param(
+            request.form.get("num_vertices"), "num_vertices", min_val=2, max_val=MAX_GRAPH_VERTICES
+        )
+        matrix = [
+            [validate_int_param(request.form.get(f"cell_{i}_{j}", "0"), f"cell_{i}_{j}") for j in range(num_vertices)]
+            for i in range(num_vertices)
+        ]
+    except ValueError as ve:
+        return str(ve), 400
     G = build_graph_from_matrix(matrix)
 
     # ✅ SMART LABEL LOGIC
@@ -86,34 +91,33 @@ def graph_coloring_visualize():
     else:
         pos = nx.random_layout(G)
 
-    # ✅ BIGGER CANVAS
-    plt.figure(figsize=(10,10))
+    fig = Figure(figsize=(10, 10))
+    FigureCanvas(fig)
+    ax = fig.add_subplot(111)
 
-    # -------- DRAW NODES --------
     nx.draw_networkx_nodes(
         G,
         pos,
+        ax=ax,
         node_color="skyblue",
         node_size=120 if num_vertices > 50 else 400
     )
 
-    # -------- DRAW EDGES (FADED) --------
     if G.number_of_edges() > 0:
         nx.draw_networkx_edges(
             G,
             pos,
+            ax=ax,
             edge_color="#000000",
             width=1.5,
             alpha=0.9
         )
 
-    # -------- DRAW LABELS (ONLY IF SMALL) --------
     if labels is not None and num_vertices <= 40:
-        nx.draw_networkx_labels(G, pos, labels, font_size=8)
+        nx.draw_networkx_labels(G, pos, labels, ax=ax, font_size=8)
 
     buf = io.BytesIO()
-    plt.savefig(buf, format="png", bbox_inches="tight")
-    plt.close()
+    fig.savefig(buf, format="png", bbox_inches="tight")
 
     buf.seek(0)
 
@@ -195,7 +199,9 @@ def graph_coloring_chromatic():
             font_size = 12
             edge_alpha = 0.3
 
-        plt.figure(figsize=(fig_size, fig_size))
+        fig = Figure(figsize=(fig_size, fig_size))
+        FigureCanvas(fig)
+        ax = fig.add_subplot(111)
 
         node_colors = [
             vertex_palette[coloring[n] % len(vertex_palette)]
@@ -205,6 +211,7 @@ def graph_coloring_chromatic():
         nx.draw_networkx_nodes(
             G,
             pos,
+            ax=ax,
             node_color=node_colors,
             node_size=node_size,
             edgecolors="black",
@@ -215,9 +222,10 @@ def graph_coloring_chromatic():
             nx.draw_networkx_edges(
                 G,
                 pos,
-                edge_color="#000000",   # 🔥 black
-                width=1.2,              # thicker
-                alpha=0.9               # visible
+                ax=ax,
+                edge_color="#000000",
+                width=1.2,
+                alpha=0.9
             )
 
         if labels is not None and num_vertices <= 80:
@@ -225,14 +233,14 @@ def graph_coloring_chromatic():
                 G,
                 pos,
                 labels,
+                ax=ax,
                 font_size=font_size,
                 font_weight="bold",
                 font_color="black"
             )
 
         buf = io.BytesIO()
-        plt.savefig(buf, format="png", bbox_inches="tight")
-        plt.close()
+        fig.savefig(buf, format="png", bbox_inches="tight")
 
         buf.seek(0)
         return base64.b64encode(buf.getvalue()).decode()
@@ -297,15 +305,18 @@ def graph_coloring_chromatic():
         fig_size = 8
         node_size = 1000
 
-    plt.figure(figsize=(fig_size, fig_size))
+    fig = Figure(figsize=(fig_size, fig_size))
+    FigureCanvas(fig)
+    ax = fig.add_subplot(111)
 
     nx.draw_networkx_nodes(
         G,
         pos,
+        ax=ax,
         node_color="skyblue",
         node_size=node_size,
         edgecolors="black",
-        linewidths=2   # 🔥 improved border
+        linewidths=2
     )
 
     if labels is not None and num_vertices <= 80:
@@ -313,26 +324,24 @@ def graph_coloring_chromatic():
             G,
             pos,
             labels,
+            ax=ax,
             font_size=10,
             font_weight="bold"
         )
-
-    # 🔥 EDGE IMPROVEMENT
-    edge_width = 1.2 if num_vertices > 50 else 2.5
 
     if G.number_of_edges() > 0:
         nx.draw_networkx_edges(
             G,
             pos,
+            ax=ax,
             edge_color=edge_colors,
-            width=2.5,              # stronger
-            alpha=1.0,              # no fade
+            width=2.5,
+            alpha=1.0,
             connectionstyle="arc3,rad=0.05"
         )
 
     buf = io.BytesIO()
-    plt.savefig(buf, format="png", bbox_inches="tight")
-    plt.close()
+    fig.savefig(buf, format="png", bbox_inches="tight")
 
     buf.seek(0)
     edge_graph_url = base64.b64encode(buf.getvalue()).decode()
@@ -378,15 +387,14 @@ def graph_coloring_manual_process():
     if not G:
         return "No graph data found", 400
 
-    num_colors = int(request.form["num_colors"])
-
-    coloring = {}
-
-    for i in range(num_vertices):
-        color_value = request.form.get(f"color_{i}")
-        if color_value is None:
-            color_value = 0
-        coloring[i] = int(color_value)
+    try:
+        num_colors = validate_int_param(request.form.get("num_colors"), "num_colors", min_val=1, max_val=MAX_GRAPH_VERTICES)
+        coloring = {}
+        for i in range(num_vertices):
+            color_value = request.form.get(f"color_{i}", "0")
+            coloring[i] = validate_int_param(color_value, f"color_{i}", min_val=0, max_val=MAX_GRAPH_VERTICES)
+    except ValueError as ve:
+        return str(ve), 400
 
     valid = True
 
@@ -428,42 +436,41 @@ def graph_coloring_manual_process():
         font_size = 12
         edge_alpha = 0.3
 
-    plt.figure(figsize=(fig_size, fig_size))
+    fig = Figure(figsize=(fig_size, fig_size))
+    FigureCanvas(fig)
+    ax = fig.add_subplot(111)
 
-    # -------- NODES --------
     nx.draw_networkx_nodes(
         G,
         pos,
+        ax=ax,
         node_color=node_colors,
         node_size=node_size,
         edgecolors="black",
         linewidths=1.5
     )
 
-    # -------- EDGES (FADED HARD) --------
     nx.draw_networkx_edges(
-    G,
-    pos,
-    edge_color="#000000",
-    width=1.3,
-    alpha=0.85
-)
+        G,
+        pos,
+        ax=ax,
+        edge_color="#000000",
+        width=1.3,
+        alpha=0.85
+    )
 
-    # -------- LABELS --------
     if num_vertices <= 80:
         nx.draw_networkx_labels(
             G,
             pos,
+            ax=ax,
             font_size=font_size,
             font_weight="bold",
             font_color="black"
         )
 
-    # ===============================
-
     buf = io.BytesIO()
-    plt.savefig(buf, format="png", bbox_inches="tight")
-    plt.close()
+    fig.savefig(buf, format="png", bbox_inches="tight")
 
     buf.seek(0)
 
@@ -487,18 +494,20 @@ def graph_from_session():
 
     pos = nx.spring_layout(G, seed=42)
 
-    plt.figure(figsize=(6,6))
+    fig = Figure(figsize=(6, 6))
+    FigureCanvas(fig)
+    ax = fig.add_subplot(111)
 
     nx.draw(
         G,
         pos,
+        ax=ax,
         node_color="skyblue",
         with_labels=True
     )
 
     buf = io.BytesIO()
-    plt.savefig(buf, format="png")
-    plt.close()
+    fig.savefig(buf, format="png")
 
     buf.seek(0)
 

@@ -77,7 +77,15 @@
         for (const [char, code] of Object.entries(data.codes)) {
             const div = document.createElement('div');
             div.className = 'code-item';
-            div.innerHTML = `<span class="code-char">'${char === ' ' ? 'Space' : char}'</span> <span class="code-binary">${code}</span>`;
+            const charSpan = document.createElement('span');
+            charSpan.className = 'code-char';
+            charSpan.textContent = `'${char === ' ' ? 'Space' : char}'`;
+            const codeSpan = document.createElement('span');
+            codeSpan.className = 'code-binary';
+            codeSpan.textContent = String(code);
+            div.appendChild(charSpan);
+            div.appendChild(document.createTextNode(' '));
+            div.appendChild(codeSpan);
             grid.appendChild(div);
         }
     }

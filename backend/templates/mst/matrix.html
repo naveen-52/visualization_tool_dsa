@@ -168,6 +168,7 @@ Edit any weight; the mirrored cell updates automatically.
 </h3>
 
 <form action="/mst/calculate" method="POST">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
 <input type="hidden" name="num_vertices" value="{{ num_vertices }}">
 <input type="hidden" name="algorithm" value="{{ algorithm }}">

@@ -22,7 +22,8 @@ import {
   GraphGenerateResponse, 
   GraphColoringResponse, 
   EdgeColoringResponse, 
-  AllColoringsResponse 
+  AllColoringsResponse,
+  ManualValidationResponse
 } from '../types';
 
 const COLOR_PALETTE = [
@@ -49,7 +50,7 @@ export const GraphColoringPage: React.FC = () => {
   // Manual coloring state
   const [manualColors, setManualColors] = useState<Record<string, string>>({});
   const [selectedPaletteColor, setSelectedPaletteColor] = useState(COLOR_PALETTE[0].hex);
-  const [manualValidation, setManualValidation] = useState<{ valid?: boolean; conflicts?: any[]; message?: string } | null>(null);
+  const [manualValidation, setManualValidation] = useState<ManualValidationResponse | null>(null);
 
   // Loading states
   const [loading, setLoading] = useState(false);

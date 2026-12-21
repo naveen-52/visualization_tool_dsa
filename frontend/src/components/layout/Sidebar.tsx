@@ -38,7 +38,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <aside
       className={`fixed top-0 left-0 h-screen z-30 flex flex-col transition-all duration-300 bg-slate-900/95 backdrop-blur-xl border-r border-slate-800/80 ${
-        collapsed ? 'w-20' : 'w-64'
+        collapsed ? 'w-20 -translate-x-full md:translate-x-0' : 'w-64 -translate-x-full md:translate-x-0'
       }`}
     >
       {/* Brand Header */}

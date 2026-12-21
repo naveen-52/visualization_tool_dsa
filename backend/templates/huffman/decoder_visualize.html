@@ -555,7 +555,10 @@ body.light-mode-preview .vb-btn:hover:not(:disabled) {
         el.id = 'hvn-' + id;
 
         const ch = n.char === null ? '∗' : n.char === ' ' ? '␣' : n.char;
-        el.innerHTML = `<div class="nv-char">${ch}</div>`;
+        const charDiv = document.createElement('div');
+        charDiv.className = 'nv-char';
+        charDiv.textContent = ch;
+        el.appendChild(charDiv);
         canvas.appendChild(el);
         registry.set(id, { el });
         return el;
